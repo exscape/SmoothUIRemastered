@@ -137,7 +137,7 @@ MAX_ROW_MODS = 30
 GROUP_LEFT_OUT = "The rest of the {group} is left out too, as it is merged whole or not at all."
 # A group's row names this many files; the others are in the log (see group_log_lines)
 MAX_GROUP_FILES = 2
-MORE_GROUP_FILES = "And {count} {others}: see the log."
+MORE_GROUP_FILES = "And {count} others: see the log."
 
 DELETE_FAILED = "The merged patches can't be deleted: {error}\n\nDelete the folder {folder} yourself before you play."
 FAILED = "Smooth UI Merger failed:\n\n{error}\n\nDetails are in data\\{log}."
@@ -770,12 +770,17 @@ def _group_message(members: list[FileState]) -> str:
 
 
 def _file_lines(files: list[FileState]) -> list[str]:
-    """A line per file, the worst first, but at most MAX_GROUP_FILES: then a line for how many more there are"""
+    """A line per file, the worst first, but at most MAX_GROUP_FILES: then a line for how many more there are.
+
+    If there is exactly one more, show it instead of the "1 more" line: this means MAX_GROUP_FILES+1 can be shown
+    in some cases, but only when it doesn't cost any extra space."""
     files = sorted(files, key=lambda file: (row_rank(file), file.path))
-    lines = [f"•  {file_name(file.path)}: {file.message}" for file in files[:MAX_GROUP_FILES]]
-    more = len(files) - MAX_GROUP_FILES
+    shown_count = MAX_GROUP_FILES if len(files) > MAX_GROUP_FILES + 1 else MAX_GROUP_FILES + 1
+    lines = [f"•  {file_name(file.path)}: {file.message}" for file in files[:shown_count]]
+    more = len(files) - shown_count
     if more > 0:
-        lines.append(f"•  {MORE_GROUP_FILES.format(count=more, others='other' if more == 1 else 'others')}")
+        assert(more > 1)
+        lines.append(f"•  {MORE_GROUP_FILES.format(count=more)}")
     return lines
 
 

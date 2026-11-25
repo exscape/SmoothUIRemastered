@@ -1,3 +1,9 @@
+# v1.0.0
+
+No huge updates because of the v1.0.0 name, but I think it fits, as the software is pretty feature-complete.
+
+* Fixed: never show "... and 1 more file" in the list of HUD files merged, but show the extra file instead. The message is still used when 2+ mods are left out to avoid excessive verbosity in the GUI.
+
 # v0.9.9
 
 * Fixed: accept more Gwent mods by not failing on unknown flipbooks (animations it tries to make smoother). The mods still worked, but the animations that it *did* find were not made smoother. Also makes the lookup smarter and faster.
