@@ -984,7 +984,8 @@ class CodeAnalysis:
     def _normalized_code(self, method) -> str:
         code = self.code.get(method, [])
         kept = [ins for ins in code if ins.opcode not in SKIPPABLE_OPS]
-        position = {code[-1].end if code else 0: len(kept)}  # code offset -> index in kept
+        end = code[-1].end if code else 0
+        position = {end: len(kept)}  # code offset -> index in kept
         index = len(kept)
         for ins in reversed(code):
             if ins.opcode not in SKIPPABLE_OPS:
@@ -994,7 +995,8 @@ class CodeAnalysis:
         lines = []
         for ins in kept:
             if ins.is_branch or ins.is_lookupswitch:
-                operands = [position[target] for target in ins.jump_targets()]
+                # Unreachable code (e.g. after a switch) can jump past the end
+                operands = [position[min(target, end)] for target in ins.jump_targets()]
             else:
                 operands = [self._operand(ins, k, value) for k, value in enumerate(ins.args)]
             lines.append(" ".join([ins.name, *map(str, operands)]))
