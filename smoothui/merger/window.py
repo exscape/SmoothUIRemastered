@@ -25,7 +25,8 @@ while the game runs.
 With --stale, the launcher opened it before starting the game. The window is the same, but it comes to the
 front, the card offers Merge and play, Play without merging (worded by what that costs, state.Severity) and
 Don't start the game, and a clean Merge and play exits at once (play). Only a button that says play starts the
-game: closing the window doesn't. While a merge runs, closing
+game: closing the window doesn't. A window open already switches to stale mode when the launcher waits for it
+(launcher.merger_already_open). While a merge runs, closing
 takes a warning, as the package, which may be half written, is then deleted.
 
 A row's buttons merge nothing: they mark a change (MergerWindow.changes), and the card's Merge applies them all
@@ -506,6 +507,7 @@ class MergerWindow:
         """game: None until the user chooses it; settings: as saved (None: the first run, none yet);
         updated_from: the tools were just updated (from this version)"""
         self.game, self.stale, self.calls, self.log_records = game, stale, calls, log_records
+        self.launcher_parent = stale    # the launcher started this one (stale mode can also start later: poll)
         self.updated_from = updated_from
         self.settings = settings
         self.update_checked = False     # the update check ran (once per window)
@@ -1036,6 +1038,11 @@ class MergerWindow:
             self.poll()
 
     def poll(self):
+        # A launcher waits for this window (see launcher.merger_already_open): stale mode, as if it had opened it
+        if not self.stale and mutex_exists(LAUNCHER_WAITS):
+            log.info("The launcher waits for this window: stale mode")
+            self.stale = True
+            self.refresh()
         while True:
             try:
                 record = self.log_records.get_nowait()
@@ -1702,8 +1709,8 @@ class MergerWindow:
         in_thread(self.calls, self_update.prepare, prepared, update, gui.DATA_DIR, progressed)
 
     def pids(self):
-        """The processes the helper waits for: this one, and the launcher that started it (stale mode)"""
-        return [os.getpid(), os.getppid()] if self.stale else [os.getpid()]
+        """The processes the helper waits for: this one, and the launcher that started it"""
+        return [os.getpid(), os.getppid()] if self.launcher_parent else [os.getpid()]
 
     def update_progress(self, done, total):
         if self.busy == "update":
