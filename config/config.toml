@@ -31,7 +31,7 @@ tools_install_extra = ['D:\Games\The Witcher 3 Play']
 
 # Version information of the Smooth UI Remastered mod that is created.
 [versions]
-created_mod_version = "v0.3.5"
+created_mod_version = "v0.3.6"
 targeted_game_version = "5.02"
 
 # The tools' version (X.Y.Z), which its exes and the packages it builds carry (see build-tools.py)
