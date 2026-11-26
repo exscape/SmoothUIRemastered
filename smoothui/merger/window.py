@@ -95,7 +95,7 @@ from PySide6.QtWidgets import (  # pyright: ignore[reportMissingImports]
 
 from ..common import SmoothUIError, fail
 from ..files import stop_writes, write_file
-from ..launcher import CLOSED, LAUNCHER_EXE, PLAY
+from ..launcher import CLOSED, LAUNCHER_EXE, LAUNCHER_WAITS, PLAY
 from ..patcher.fixes import get_fix
 from ..paths import APP_DIR, FROZEN, REPO_ROOT
 from ..windows import (
@@ -103,6 +103,7 @@ from ..windows import (
     end_process,
     ms_since_process_start,
     msg_box,
+    mutex_exists,
     refresh_rate,
     set_topmost,
 )
@@ -1578,7 +1579,12 @@ class MergerWindow:
 
     def start_game(self):
         """Start the game, as the launcher does without arguments, and close: nothing may merge into the Mods
-        folder while the game runs. Without the merger's Qt environment (see game_environment)."""
+        folder while the game runs. Without the merger's Qt environment (see game_environment). When a launcher
+        waits for this window (see launcher.merger_already_open), it exits with PLAY instead: the launcher starts the game."""
+        if mutex_exists(LAUNCHER_WAITS):
+            log.info("Play: the launcher that waits for this window starts the game")
+            self.exit(PLAY)
+            return
         command = game_command([], self.game)
         assert command is not None  # the game folder is known
         log.info(f"Starting the game: {subprocess.list2cmdline(command.args)}")

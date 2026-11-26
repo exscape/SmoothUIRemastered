@@ -41,7 +41,7 @@ from pathlib import Path
 
 from ..common import SmoothUIError
 from ..files import check_data_writable, make_dirs, rotate
-from ..launcher import CLOSED, PLAY
+from ..launcher import CLOSED, PLAY, QT_WINDOW_CLASS
 from ..paths import APP_DIR, DATA_DIR, FROZEN
 from ..windows import MB_ICONERROR, bring_to_front, find_window, msg_box, only_instance
 from . import UPDATE_TOKEN_ENV, UPDATE_URL_ENV, self_update, tools_version
@@ -67,8 +67,6 @@ LOG_FILE = "merger.log"
 REPORT_FILE = "merger.report.json"
 # Held while a merger runs (see only_instance)
 MUTEX = "SmoothUIMerger"
-# The start of the window class of Qt's windows, to find the window of another merger
-QT_WINDOW_CLASS = "Qt"
 
 
 def main() -> int:

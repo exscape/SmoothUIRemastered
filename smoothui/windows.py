@@ -1,8 +1,8 @@
 """What both exes need from Windows itself: message boxes, when the process started, and (the merger) a
-window on top, one merger at a time, whether a DLL is loaded, waiting for a process, and the display's
-refresh rate. Light (ctypes only); elsewhere (tests under WSL), the boxes show nothing, the start time is
-unknown, each process is the only one, no DLL is loaded, every process has ended, and the refresh rate is
-unknown."""
+window on top, one merger at a time, whether a DLL is loaded, waiting for a process (and its exit code), and
+the display's refresh rate. Light (ctypes only); elsewhere (tests under WSL), the boxes show nothing, the start
+time is unknown, each process is the only one, no DLL is loaded, every process has ended (with no exit code),
+and the refresh rate is unknown."""
 
 import ctypes
 
@@ -88,6 +88,22 @@ def release_mutexes():
         kernel32.CloseHandle(_mutexes.pop())
 
 
+def mutex_exists(name: str) -> bool:
+    """Whether a process holds the named mutex name (see only_instance); False outside Windows"""
+    try:
+        kernel32 = ctypes.windll.kernel32
+    except AttributeError:
+        return False
+    synchronize = 0x100000
+    kernel32.OpenMutexW.restype = ctypes.c_void_p
+    kernel32.OpenMutexW.argtypes = [ctypes.c_uint, ctypes.c_bool, ctypes.c_wchar_p]
+    kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+    handle = kernel32.OpenMutexW(synchronize, False, name)
+    if handle:
+        kernel32.CloseHandle(handle)
+    return bool(handle)
+
+
 def find_window(title: str, class_prefix: str) -> int | None:
     """The handle of a top-level window (shown or not) with this title, whose window class starts with
     class_prefix (so that, say, an Explorer window on a folder of the same name doesn't count)"""
@@ -165,6 +181,42 @@ def wait_for_process(pid: int, seconds: float) -> bool:
         return True     # gone (or not ours to wait for)
     try:
         return kernel32.WaitForSingleObject(handle, round(seconds * 1000)) == wait_object_0
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def window_process(hwnd: int) -> int | None:
+    """The ID of the process a window belongs to; None if Windows can't tell, and outside Windows"""
+    try:
+        user32 = ctypes.windll.user32
+    except AttributeError:
+        return None
+    pid = ctypes.c_ulong()
+    user32.GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]
+    user32.GetWindowThreadProcessId(ctypes.c_void_p(hwnd), ctypes.byref(pid))
+    return pid.value or None
+
+
+def exit_code_when_ended(pid: int) -> int | None:
+    """Wait (however long) until the process with this ID has ended, and return its exit code; None if it
+    can't be waited for (no such process), and outside Windows"""
+    try:
+        kernel32 = ctypes.windll.kernel32
+    except AttributeError:
+        return None
+    synchronize, query_limited_information, infinite = 0x100000, 0x1000, 0xFFFFFFFF
+    kernel32.OpenProcess.restype = ctypes.c_void_p
+    kernel32.OpenProcess.argtypes = [ctypes.c_uint, ctypes.c_bool, ctypes.c_uint]
+    kernel32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+    kernel32.GetExitCodeProcess.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]
+    kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+    handle = kernel32.OpenProcess(synchronize | query_limited_information, False, pid)
+    if not handle:
+        return None
+    try:
+        kernel32.WaitForSingleObject(handle, infinite)
+        code = ctypes.c_ulong()
+        return code.value if kernel32.GetExitCodeProcess(handle, ctypes.byref(code)) else None
     finally:
         kernel32.CloseHandle(handle)
 
