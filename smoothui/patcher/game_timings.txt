@@ -343,25 +343,23 @@ frames PaperdollSmallSlot_DefaultIcon 6,10,12
 frames PatchNotesPopupPC 67
 frames PatchNotesPopupPC_41 67
 frames PhotomodeButton 9
-frames PhotomodeCharacterSelectorRenderer 45
+frames PhotomodeCharacterSelectorRenderer 3
 frames PhotomodeCharacterSelectorSlotInstance 9
 frames PhotomodeColorSlider 30
 frames PhotomodeColorSliderRenderer 31
 frames PhotomodeLightSelectorRenderer 45
 frames PhotomodeLightSelectorSlot 9
-frames PhotomodeMenuElement 30
 frames PhotomodeProgressBar 30
-frames PhotomodePropSelectorRenderer 45
+frames PhotomodePropSelectorRenderer 3
 frames PhotomodePropSelectorSlotInstance 9
-frames PhotomodeResetButtonsRenderer 31
-frames PhotomodeSaverRenderer 30
-frames PhotomodeSelectorRenderer 45
+frames PhotomodeResetButtonsRenderer 3
+frames PhotomodeSaverRenderer 2
+frames PhotomodeSelectorRenderer 3
 frames PhotomodeSlider 30
-frames PhotomodeSliderRenderer 31,45
-frames PhotomodeTabRendererBig 80
-frames PhotomodeTabRendererRef 80
+frames PhotomodeSliderRenderer 3,31
+frames PhotomodeTabRendererRef 8
 frames PinGlow 16
-frames PinIcon 1329,1473
+frames PinIcon 1329,1379
 frames PinRadius 2
 frames PinRadiusCircle 6
 frames PingAnimation 2
@@ -385,6 +383,7 @@ frames RadialMenuItemRef_top 11
 frames RecipeIconListItem 80
 frames RescaleFrame 3
 frames SaveSlotItemRenderer 80
+frames ScreenshotAreaHighlight 2
 frames ScrollIndicator_thumb 40
 frames ScrollIndicator_track 40
 frames SelectorItems 50
@@ -638,11 +637,9 @@ timing 073fbcad6259d04f
 timing 07db90066de3bf52
 timing 0814ba6c7735bf8e
 timing 0906775075ce8595
-timing 091939f48cb24846
 timing 0990fa490e070cb3
 timing 0ad945696f30569d
 timing 0aeda3ce30142aac
-timing 0c4ced9d368e006e
 timing 0c570188906f0b8c
 timing 0c6866a8cf84a26e
 timing 0c952d90ca67cd67
@@ -661,6 +658,7 @@ timing 109de66de6785cf2
 timing 10ca8625d35c444e
 timing 1195ef543735d9cb
 timing 123ae1d3e95faa95
+timing 128ae11cb9337567
 timing 12943cb4c122f207
 timing 12b5bd26ff02b8c0
 timing 12dbeade37ab252c
@@ -671,13 +669,11 @@ timing 1388124b15fdcb7d
 timing 13ba4ad9b2a45fa4
 timing 13ba9d45d378710e
 timing 14535bce18bb564f
-timing 1492824021ff8093
 timing 14bcbe4b587611d3
 timing 15a9c45b1f834411
 timing 163adc02ded4404f
 timing 16900944f57c2110
 timing 169addfdfb7b33c7
-timing 17fb595a2e6ad358
 timing 190f34be880f6ce4
 timing 19280fb76f08d9c8
 timing 1994178ef582f84c
@@ -694,9 +690,11 @@ timing 1d0aa01ef3aebe57
 timing 1d397a0e0624c6c2
 timing 1d6a22757f936080
 timing 1e500cf22bf4d8ec
+timing 1e5ac9ecc42b5ca8
 timing 1f4edbba9cd43782
 timing 1fadd8e59eadd73d
 timing 1fc08475a10c2e91
+timing 2078ea55a02cb1ef
 timing 20bccf6cd0ac33f2
 timing 20f7a7444eac08ee
 timing 21699d0995201be3
@@ -709,6 +707,7 @@ timing 2354574f62540b00
 timing 2386233355909899
 timing 23a91eb0aab80b73
 timing 2481acbb6600223d
+timing 252802ae9d0e7d1b
 timing 25497750ba0f0a1b
 timing 259b5182667485ac
 timing 25b0b02c779c5897
@@ -727,18 +726,18 @@ timing 2b410f9b5a885811
 timing 2c010f830d8401b7
 timing 2c7e08062473e392
 timing 2cf0607f6190fabc
+timing 2d7b6acb32342acb
 timing 2dc8dbe53dad37f3
 timing 2e10c0a2191246f2
+timing 2ea366d0d6840eb0
 timing 2ed82688cc7bbe63
 timing 2f890eb57f5fe85c
 timing 319db9fe097b1e10
-timing 336e316d822172bd
+timing 33bc19a7ed7d4462
 timing 33f99f079d429c01
 timing 346087314b403895
 timing 35cf76256045fdea
-timing 3616654ee015587a
 timing 3723db45f83ba76b
-timing 374504e8be0d599d
 timing 37500706fc550274
 timing 376824ad3b4679b1
 timing 3825ca504b47a8af
@@ -753,7 +752,6 @@ timing 3c3b9aec78a09208
 timing 3c42e47abda3ce27
 timing 3c629aaadace25c6
 timing 3ca0501d03cafe8a
-timing 3ca767121b488ca7
 timing 3cb6fb047602de15
 timing 3cef8c09869756ee
 timing 3d4de64ce892652b
@@ -768,9 +766,7 @@ timing 40fb2649063f01da
 timing 41299d54fd267445
 timing 4154380a498234d3
 timing 426b0cdea2a0777e
-timing 4385e251c74c1f63
 timing 445b30efb1097d67
-timing 45e73d0cfc3a0f0c
 timing 464bb0f3eb79d49d
 timing 469c67bfb0353e8e
 timing 46b4eeb030e89635
@@ -798,10 +794,12 @@ timing 528308ecc16fd570
 timing 540e8f87441cbdd9
 timing 54c08380cda50461
 timing 562199cac2fc1c8d
+timing 563fda8b05b37659
 timing 568cc1ba3b5a6f8b
 timing 56c63b7d9c419e55
 timing 56c83db9dc1c8ed2
 timing 5867b767fa95fe79
+timing 58c0d7ebbb6441f0
 timing 58c81dcb5380e0f9
 timing 58f76c5480309f75
 timing 591382f302db421e
@@ -809,7 +807,6 @@ timing 5998c9e1155d50ad
 timing 59aaa1cd609ff34a
 timing 59d59a1229545287
 timing 5a0616209b6896f1
-timing 5a3219a2d820b7a9
 timing 5aa59d04d4ac60a7
 timing 5ad910dd179a2549
 timing 5b446bf9d9010e99
@@ -830,14 +827,15 @@ timing 61c8fc12a4fc323a
 timing 62244ff3dc511600
 timing 624886cabe88d19d
 timing 627d8a2f91eb3cfa
-timing 63a7e379484bf4fd
 timing 63fbab3f32882f6a
 timing 64122c257c4dcb4d
+timing 64920aac788d0aad
 timing 64a274b97f9624b6
 timing 65cd9f97cbad7b65
 timing 65fbec335b1bd0ad
 timing 6606878050a94c4b
 timing 6607e83b68faedda
+timing 669047aa956da505
 timing 66a242adfca757d3
 timing 66d748ca4686f019
 timing 671a1d73b16a4738
@@ -879,7 +877,6 @@ timing 75d9bf1be949d6da
 timing 760b8e2a6e124410
 timing 763ff8154210654f
 timing 7713e02359f31ae5
-timing 77202a655ea490ff
 timing 777f187f1bca3e07
 timing 7783517171580cf5
 timing 77c28a8dc224197b
@@ -896,6 +893,7 @@ timing 7b46d482e7739bd4
 timing 7b518b9dabeb02ae
 timing 7b85f74c5a5ad86d
 timing 7c9f5889e7d80eb9
+timing 7cec242847f02aee
 timing 7d2dcc1bfd618203
 timing 7d8bccd61f38cc6b
 timing 7d99c8771fc4a12c
@@ -908,7 +906,6 @@ timing 80c71ad919eedf74
 timing 81340969f53d44d0
 timing 81c74ffac0883566
 timing 8261169948fa3006
-timing 826716092ec0d3d1
 timing 82e450e56819f17c
 timing 8304e522ca73543f
 timing 832c25bf51119505
@@ -960,6 +957,7 @@ timing 9341b1d4ebfc44c2
 timing 93e355dd47357d6b
 timing 93fb9e11b15992aa
 timing 94050578e585fe73
+timing 94e7779b24b5f445
 timing 953e355e6ed6bda0
 timing 9549231aa951aa13
 timing 95d173b840b62a22
@@ -974,10 +972,10 @@ timing 999eff46d3a416c3
 timing 99c7287b6209c085
 timing 9a33a25207c84cf8
 timing 9aa91e44e4d1dc43
+timing 9b4a3162c2391a56
 timing 9b71c0d4244db4a1
 timing 9bae26d4f128e9b3
 timing 9bb45cb4360af728
-timing 9c0c66883a250d69
 timing 9c520a1aab429760
 timing 9c6678b674e5dec4
 timing 9c979c1f44112247
@@ -992,6 +990,8 @@ timing a099d8a884778167
 timing a0a5d452ddf95513
 timing a0b01b074e4dc109
 timing a0c9a5f6417e69c7
+timing a11e7610877877f4
+timing a139b9ccf15a919c
 timing a1ec93bcc6183d7c
 timing a2384d721b6b3201
 timing a27536bae8969b44
@@ -1030,6 +1030,7 @@ timing ad01385120e7bfa6
 timing ad1f1c9d014a75da
 timing ad757886cc67512b
 timing ad84c00f2e2849c9
+timing ae01bdce0e2429f8
 timing ae0a7b422e7ab1ff
 timing ae741b3447f6829a
 timing aef662db18d3954d
@@ -1041,11 +1042,12 @@ timing b049650bce4f338b
 timing b05ad3559a9919c2
 timing b076d53398bf05bf
 timing b15990fad180e0d6
-timing b163155b170deca8
 timing b1ed1add48c85678
+timing b245f4218637b1a0
 timing b2db93bfe323c57e
 timing b2e06d2ce5e5731f
 timing b305006c18f3a49c
+timing b3142c1c25c5e51d
 timing b3635458b2803d77
 timing b460376c69f122d2
 timing b461d9ea96ccd075
@@ -1053,12 +1055,12 @@ timing b5ae8c19482e86f2
 timing b5f673a3ed0e92e6
 timing b6a14a7f721009ea
 timing b6ed85ccd96dabe1
-timing b74d5d77804f16fa
 timing b76ed462554125e1
 timing b79c30e94d2924d2
 timing b83fe2f49ecaa7b8
 timing b8ea87f5c3ecc65f
 timing b9610f43eebe418c
+timing b99f40cd15da549c
 timing b9e3fca15ba5e602
 timing ba98b568d2afb185
 timing bac550232e9b7b69
@@ -1069,6 +1071,7 @@ timing bc04bb3fb7b60ca2
 timing bc1c5ebf1a223d74
 timing bcc9d093d6f9dd96
 timing bdca6486fdea6bf3
+timing be8cb58ce34331d7
 timing bee71acf48bf0740
 timing c02e415107d2eaf3
 timing c03113818a96f0d6
@@ -1077,9 +1080,7 @@ timing c1e23bb0a384a07b
 timing c2475abf359838d9
 timing c260bb569fc0d72e
 timing c28559b8dd828c5b
-timing c2a4e8dd14ab5a95
 timing c2ca68d5787b8e9f
-timing c2cb504ddbdb8710
 timing c2e432a5fa3891d4
 timing c306ea00fbdbc87c
 timing c34a714fdae64b40
@@ -1092,13 +1093,12 @@ timing c41a201d4cd8241a
 timing c4219f8a0b5bbf41
 timing c4463b0c7ed806b6
 timing c52ffbce467e3539
+timing c5dbde9545d56e67
 timing c5fd897106c13ac4
 timing c6001ed38065690d
 timing c60a235d46918c71
 timing c6fd6967706932b9
-timing c70094ae941f4afe
 timing c71cedc48ecea1b1
-timing c7598c02fd03470b
 timing c896ecee0c49ddbb
 timing c8cffe0460363238
 timing c8f7767ef379eaca
@@ -1107,7 +1107,6 @@ timing c94ab0539dc7ff32
 timing c9ac7ae0dc8fb56d
 timing c9d90ae85ef9edfb
 timing cb1ca821d3d37188
-timing cb4a807b20455930
 timing cce22eec10891da4
 timing cd39a1b986f89954
 timing cd7a7a8cac8470a1
@@ -1117,6 +1116,7 @@ timing cdd7016f96c28e79
 timing ce11cf7d06c89dc8
 timing ce8923d68c83e804
 timing ced22d2e37f9fda8
+timing cf22d5fcd477c89a
 timing cf2a056dcb4be8c2
 timing cf970f39904a5ea4
 timing cfd85fe909e85c35
@@ -1195,10 +1195,10 @@ timing ea904b117ee55bae
 timing ead2cb3ec352ce19
 timing eb0d750094b963cf
 timing eb654f99f098cfbe
+timing eb728a12a439b721
 timing ec11cfd90f12b812
 timing ec1f2754f65d8128
 timing ec3260b6ad806353
-timing ecc83d03829da5d8
 timing ecdd5d2fc14053d1
 timing ece28a7c35f47919
 timing ed0b1906a93fd0bf
@@ -1207,7 +1207,6 @@ timing ee3dc65c42c72b40
 timing ee55e4a9d2593f37
 timing f05806d19f1142f5
 timing f075b4f3f86830e8
-timing f07747009f2d61b5
 timing f09e95b1697fcea8
 timing f16e90a698a2293c
 timing f186107fb64611bd
@@ -1215,6 +1214,7 @@ timing f196e30a17df564b
 timing f19727c9d4b4e1ff
 timing f22f99c74c38678b
 timing f26349528ef31f63
+timing f278fd2329aba818
 timing f2fb4eb7029fce26
 timing f35344fe28494528
 timing f47c44990bd6b8f6
