@@ -308,6 +308,7 @@ def run(game: Path | None, stale: bool, settings: Settings | None, calls: queue.
     app = make_app()
     window = MergerWindow(game, stale, settings, calls, log_records, updated_from=updated_from)
     sys.excepthook = window.callback_failed
+    app.applicationStateChanged.connect(window.app_state_changed)
     # Ctrl-C in a terminal (from source). Python only sees it when Qt next runs Python code, and the default
     # KeyboardInterrupt would then surface in a slot, in callback_failed. Deferred: this can interrupt any code.
     signal.signal(signal.SIGINT, lambda *_: QTimer.singleShot(0, lambda: window.close(ask=False)))
@@ -1561,6 +1562,15 @@ class MergerWindow:
             chosen.append(choice)
         if renewed:
             self.save_screens_off(chosen)
+
+    def app_state_changed(self, state):
+        """The user switched back to the window (or a second merger, as the launcher starts, brought it to the
+        front): the mods may have changed meanwhile, so scan again, without the last merge's result (its card
+        would hide what changed). Not while something runs (a merge ends with a scan anyway), nor before the
+        first scan has ended."""
+        if (state == Qt.ApplicationState.ApplicationActive and not self.busy
+                and (self.found is not None or self.scan_error is not None)):
+            self.rescan()
 
     def rescan(self, keep_result=False):
         """Scan again; the last merge's result stays only with keep_result (right after that merge)"""
