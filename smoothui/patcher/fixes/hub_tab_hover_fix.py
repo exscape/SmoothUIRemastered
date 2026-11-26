@@ -10,6 +10,10 @@ tabs, does compare the state too.)
 
 The fix compares with the list's selected tab instead: setSelectedTab picks it by id and state, and
 the arrow keys and bumpers move it too.
+
+Game version 5.02 also unlights the tab if its state isn't the selected one, but compares it with a state
+that only a click sets: in a menu opened some other way (the blacksmith from dialogue), hovering over the
+selected tab and leaving it unlights it, so that no tab is lit. The fix replaces that comparison too.
 """
 
 from __future__ import annotations
@@ -44,6 +48,9 @@ def apply(swf: SwfEdit) -> FixResult:
             return FixResult([], f"{CLASS}.{METHOD} already compares with the selected tab")
         raise CantApply(f"{CLASS}.{METHOD} doesn't compare the hovered tab's id with the selected id")
     first, last = compare    # instructions[first:last + 1]: _lastMouseOveredItem's data.id == cachedSelectedId
+    state = _find_state_comparison(abc, instructions, last)
+    if state is not None:
+        last = state    # on to: ... || (data.state != "" && data.state != cachedSelectedState), negated
 
     tab_list = _find_multiname(abc, instance, Op.GETPROPERTY, "mcTabList")
     get_selected = _find_multiname(abc, instance, Op.CALLPROPERTY, "getSelectedRenderer")
@@ -68,6 +75,15 @@ def _find_id_comparison(abc: AbcFile, instructions: list[Instruction]) -> tuple[
                                              (Op.GETPROPERTY, "cachedSelectedId"), (Op.EQUALS, None)],
                          skip_no_ops=False)
     return (found[0][0], found[0][-1]) if found else None
+
+
+def _find_state_comparison(abc: AbcFile, instructions: list[Instruction], after: int) -> int | None:
+    """The index of the equals in `<tab>.data.state != this.cachedSelectedState`, if the condition goes on
+    with it after the id comparison (5.02); None if it doesn't"""
+    found = find_pattern(abc, instructions, [(Op.GETPROPERTY, "state"), (Op.GETLOCAL0, None),
+                                             (Op.GETPROPERTY, "cachedSelectedState"), (Op.EQUALS, None)],
+                         skip_no_ops=False)
+    return next((run[-1] for run in found if run[0] > after), None)
 
 
 def _selected_comparison_exists(abc: AbcFile, instructions: list[Instruction]) -> bool:
