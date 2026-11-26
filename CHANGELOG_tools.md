@@ -3,6 +3,7 @@
 No huge updates because of the v1.0.0 name, but I think it fits, as the software is pretty feature-complete.
 
 * Fixed: never show "... and 1 more file" in the list of HUD files merged, but show the extra file instead. The message is still used when 2+ mods are left out to avoid excessive verbosity in the GUI.
+* Fixed: tab highlight on mouseover (e.g. inventory, character, world map) behavior changed in 5.02; the fix was updated to work in 5.02 (as well as 5.01c).
 
 # v0.9.9
 
