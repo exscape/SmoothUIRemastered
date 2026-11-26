@@ -17,7 +17,7 @@ from ..witcher3.source_file import GAME_FILES
 from .game import FPS_RANGES, HUD_LOWEST, hud_rate
 from .installed import Status
 from .scan import FileResult, is_own_folder
-from .screens import file_name, group_name, screen_label, screen_name
+from .screens import file_name, group_name, join_names, screen_label, screen_name
 from .state import Check, FileState, Severity, State
 from .status import Cause, FileStatus, Level, Reason
 
@@ -590,11 +590,11 @@ def _checked(found: Check, stale, merges_now=()):
     if not installed.usable:
         if found.scan.conflicts and installed.status in RISKS:
             card = _unusable(installed, stale)
-            mods = f"These mods' screens may look wrong too: {_join(found.scan.conflicts)}."
+            mods = f"These mods' screens may look wrong too: {join_names(found.scan.conflicts)}."
             return replace(card, tone=Tone.ERROR, sentences=(*card.sentences, *((mods,) if installed.status == Status.UNKNOWN else ())))
         if found.scan.conflicts:
             sentences = (_sentence(installed.message),
-                         f"Until then, these mods' screens may look wrong: {_join(found.scan.conflicts)}.")
+                         f"Until then, these mods' screens may look wrong: {join_names(found.scan.conflicts)}.")
             return Card(Tone.ERROR, "Smooth UI can't be used with your mods right now", sentences,
                         (PLAY_ANYWAY, DONT_START) if stale else (RESCAN,))
         return _unusable(installed, stale)
@@ -834,7 +834,7 @@ def merging_status(failed: bool | None) -> tuple[Tone, str]:
 def also_changed(file: FileResult, winner: str | None) -> str | None:
     """Which other mods change the screen, whose copies the game doesn't use (None if no other)"""
     others = [mod.folder for mod in file.shippers if not is_own_folder(mod.folder) and mod.folder != winner]
-    return ALSO_CHANGED.format(mods=_join(others), mod=winner) if others and winner else None
+    return ALSO_CHANGED.format(mods=join_names(others), mod=winner) if others and winner else None
 
 
 def release_notes(notes) -> str:
@@ -873,14 +873,14 @@ def turn_on_note(changed: list[str] | None, mods: list[str]) -> str:
     turned off, if a trial found it would merge now (see state.changed_since_off)."""
     if not changed:
         return TURN_ON_NOTE.format(mods=f"{mods[0]}'s" if len(mods) == 1 else "the mods'")
-    return MERGES_NOW_NOTE.format(what=_join(changed), was="was" if len(changed) == 1 else "were")
+    return MERGES_NOW_NOTE.format(what=join_names(changed), was="was" if len(changed) == 1 else "were")
 
 
 def known_broken_question(mods: list[str], screen: str) -> str:
     """The question before merging a screen known not to work anyway, for the copies of mods (a group's row
     may have several)"""
     copies = (f"{mods[0]}'s copy of {screen} is" if len(mods) == 1
-              else f"The copies of {screen} from {_join(mods)} are")
+              else f"The copies of {screen} from {join_names(mods)} are")
     return KNOWN_BROKEN_QUESTION.format(copies=copies)
 
 
@@ -908,7 +908,7 @@ def _screens(sentence, files) -> tuple[str, ...]:
     """A sentence naming screens (KNOWN_BROKEN, TURNED_OFF), none if there are none, for files ((path, group,
     mod)); a group is named once"""
     names = sorted({f"{group_name(group) if group else screen_name(path)} ({mod})" for path, group, mod in files})
-    return (sentence.format(screens=_join(names)),) if names else ()
+    return (sentence.format(screens=join_names(names)),) if names else ()
 
 
 def _cut(names) -> str:
@@ -916,7 +916,7 @@ def _cut(names) -> str:
     names = sorted(names)
     shown = names[:MAX_RULE_SCREENS]
     more = len(names) - len(shown)
-    return _join(shown) if not more else f"{', '.join(shown)} and {more} more"
+    return join_names(shown) if not more else f"{', '.join(shown)} and {more} more"
 
 
 def _slow(files) -> tuple[str, ...]:
@@ -982,7 +982,7 @@ def _sentences(causes, notes=()) -> tuple[str, ...]:
     for kind, mods in kinds.items():
         names = sorted(mods.values(), key=str.lower)
         count = f"{NUMBERS[len(names)] if len(names) < len(NUMBERS) else len(names)} {'mod' if len(names) == 1 else 'mods'}"
-        sentence = MODS[kind][len(names) > 1].format(count=count, mods=_join(names))
+        sentence = MODS[kind][len(names) > 1].format(count=count, mods=join_names(names))
         # Screens left out first: the rest (e.g. the HUD left out with them) follows from them
         if kind == "left out":
             sentences.insert(0, sentence)
@@ -1008,10 +1008,6 @@ def _who(mod, file) -> str | None:
     """Whose copy a cause is about, for _sentences: GAME_SCREENS for the game's copy of a screen that isn't
     in a group"""
     return GAME_SCREENS if mod == GAME_FILES and not file.group else mod
-
-
-def _join(names) -> str:
-    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
 def _count(number, noun) -> str:

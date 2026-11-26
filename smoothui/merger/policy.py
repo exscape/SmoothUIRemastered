@@ -37,11 +37,10 @@ from ..common import fail
 from ..manifests import FixOutcome
 from ..patcher.fixes import get_fix
 from ..patcher.patcher_core import FailedFile, KeptFile, PatchedFile
-from ..witcher3.source_file import GAME_FILES, SourceFile
-from .installed import is_smoothui_folder
-from .scan import COMPAT_PATCH, Scan
-from .screens import file_name, screen_label
-from .state import merged_anyway, not_merged, original_frame_rate, played_slowly
+from ..witcher3.source_file import SourceFile
+from .scan import Scan
+from .screens import file_name, join_names, screen_label
+from .state import copy_name, merged_anyway, not_merged, played_slowly, used_as_is
 from .status import FileStatus, Level, Reason
 
 # A copy kept at a rate above the target counts as playing slowly below this speed (e.g. a 120 fps copy below
@@ -168,18 +167,16 @@ class PackageFile:
         plain words), and what the game shows instead. The first line is the summary, after label (default: its
         screen_label); the others are indented: the fixes it lacks, and the technical details. A group's files
         left out with it say the same, so that they can be told as one (see screens.by_group)."""
-        status, copy = self.status, self._copy()
+        status, copy = self.status, copy_name(self.mod)
         if status is FileStatus.PATCHED:
             summary = f"merged ({copy})" + (", without some fixes:" if self.issues else "")
         elif status is FileStatus.UNCHANGED:
-            summary = f"{copy[0].upper() + copy[1:] if self.mod == GAME_FILES else copy} runs at {self.fps:g} fps: used as it is" + (", without some fixes:" if self.issues else "")
+            summary = used_as_is(self.mod, self.fps) + (", without some fixes:" if self.issues else "")
         elif status is FileStatus.FORCED:
             summary = merged_anyway(copy, self.reason) + (". Without some fixes:" if self.fixes_not_applied else ".")
-        elif status is FileStatus.GROUP_LEFT_OUT:
-            summary = f"{not_merged(status, copy, group=self.group, kept_out_by=self.error)} {self._runs()}"
         else:
-            reason = self.reason if status is FileStatus.LEFT_OUT else None
-            summary = f"{not_merged(status, copy, reason=reason)} {self._runs()}"
+            summary = not_merged(status, self.mod, self.fallback, group=self.group, kept_out_by=self.error,
+                                 reason=self.reason if status is FileStatus.LEFT_OUT else None)
         lines = self._fix_lines() if status.included or status is FileStatus.UNCHANGED else []
         if self.speed is not None and self.result is not None:
             lines.append(played_slowly(self.result.report.target_fps, self.speed))
@@ -205,28 +202,6 @@ class PackageFile:
     def _fix_lines(self):
         return ["- " + get_fix(issue.fix).missing_text()
                 for issue in self.issues if issue.kind is IssueKind.FIX and issue.fix is not None]
-
-    def _copy(self):
-        """The copy that was patched, for the user: the game's copy, or <mod>'s copy"""
-        return "the game's copy" if self.mod == GAME_FILES else f"{self.mod}'s copy"
-
-    def _runs(self):
-        """What the game shows instead, as a sentence: the file's own copy (said of its whole group, if it is
-        left out with it), or another"""
-        if self.fallback is None or self.fallback == self.mod:
-            return original_frame_rate(self.group if self.status is FileStatus.GROUP_LEFT_OUT else None)
-        return f"The game uses {self._fallback()} instead."
-
-    def _fallback(self):
-        """The copy the game shows unless the package holds the file, when it isn't the file's own"""
-        assert self.fallback is not None    # see _runs
-        if is_smoothui_folder(self.fallback):
-            if self.mod == GAME_FILES:
-                return "Smooth UI's own copy"
-            return f"Smooth UI's own copy, without {self.mod}'s changes (it comes first in the load order)"
-        if COMPAT_PATCH.fullmatch(self.fallback):
-            return f"the copy of {self.fallback} (a Smooth UI compat patch)"
-        return f"{self.fallback}'s copy (it comes before {self.mod}'s in the load order)"
 
 
 def decide(scan: Scan, patch: ReleasePatch, *, force=()) -> list[PackageFile]:
@@ -259,10 +234,10 @@ def decide(scan: Scan, patch: ReleasePatch, *, force=()) -> list[PackageFile]:
             status = (FileStatus.FORCED if path in force else
                       FileStatus.KNOWN_BROKEN if known_broken else FileStatus.LEFT_OUT)
         files.append(PackageFile(path, source, status, file_issues, result, fallback=fallback))
-    return _whole_groups(scan, files)
+    return _left_out_groups(scan, files)
 
 
-def _whole_groups(scan: Scan, files: list[PackageFile]) -> list[PackageFile]:
+def _left_out_groups(scan: Scan, files: list[PackageFile]) -> list[PackageFile]:
     """files, with every file of a group that can't be merged whole left out (GROUP_LEFT_OUT), and each group
     file's group set"""
     groups = defaultdict(set)   # group: its files (profile keys)
@@ -277,9 +252,9 @@ def _whole_groups(scan: Scan, files: list[PackageFile]) -> list[PackageFile]:
         broken = [file_name(key) for key in missing if key in by_path and by_path[key].status is FileStatus.KNOWN_BROKEN]
         cant = [file_name(key) for key in missing if key in by_path and file_name(key) not in broken]
         no_copy = [file_name(key) for key in missing if key not in by_path]
-        found = ([f"{_join(broken)} {'is' if len(broken) == 1 else 'are'} known not to work"] if broken else []) + \
-                ([f"{_join(cant)} can't be merged"] if cant else []) + \
-                ([f"{_join(no_copy)} {'has' if len(no_copy) == 1 else 'have'} no copy to merge"] if no_copy else [])
+        found = ([f"{join_names(broken)} {'is' if len(broken) == 1 else 'are'} known not to work"] if broken else []) + \
+                ([f"{join_names(cant)} can't be merged"] if cant else []) + \
+                ([f"{join_names(no_copy)} {'has' if len(no_copy) == 1 else 'have'} no copy to merge"] if no_copy else [])
         if found:
             causes[group] = "; ".join(found)
     result = []
@@ -310,6 +285,3 @@ def _issues(patch: ReleasePatch) -> dict[str, list[Issue]]:
                 issues[result.path].append(Issue(IssueKind.FIX, fix.detail, fix.name))
     return issues
 
-
-def _join(names):
-    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"

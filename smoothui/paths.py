@@ -29,3 +29,8 @@ DATA_DIR = APP_DIR / "data"
 
 # Where release manifests are read from. A frozen tool also reads those downloaded since it was released.
 MANIFEST_DIRS = (MANIFEST_DIR, DATA_DIR / "manifests") if FROZEN else (MANIFEST_DIR,)
+
+
+def shown_path(path: Path) -> Path:
+    """path relative to REPO_ROOT if it is inside it, for messages and manifests"""
+    return path.relative_to(REPO_ROOT) if path.is_relative_to(REPO_ROOT) else path

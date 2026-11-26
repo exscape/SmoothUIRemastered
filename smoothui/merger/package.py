@@ -23,7 +23,7 @@ from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from ..common import SmoothUIError
+from ..common import SmoothUIError, timestamp
 from ..files import delete_file, make_dirs, read_file, remove_empty_dir, write_file
 from ..manifests import patcher_commit
 from ..witcher3.mod_bundles import pack_entries
@@ -393,7 +393,7 @@ def package_manifest(installed: Installed, files: list[PackageFile], previous: P
             not_held[copy.path] = replace(record, as_is=True, output_size=copy.entry.size, output_crc32=copy.entry.crc)
     return PackageManifest(
         tools_version=tools_version(), patcher_commit=commit, patcher_uncommitted_changes=uncommitted,
-        created_at=datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds"),
+        created_at=timestamp(),
         smoothui=BuiltFor(folder=installed.folder, version=installed.version, fps=installed.fps,
                           target_fps=rates[0] or installed.fps, hud_fps=rates[1] or installed.fps,
                           release_created_at=installed.manifest.created_at),

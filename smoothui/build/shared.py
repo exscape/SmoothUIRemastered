@@ -193,6 +193,20 @@ def enforce_strict(kept, rule_errors, unreviewed_warnings=()):
     if problems:
         fail("--strict: " + "; ".join(problems) + " (see above; use --no-strict to build anyway)")
 
+def check_results(kept, failed, warnings, rule_issues, print_warnings, *, strict, failed_what="file(s)"):
+    """Print a build's warnings (print_warnings, which prints the WarningSummary warnings) and rule issues,
+    then fail if a file failed (failed_what: what the files are), and with strict (see enforce_strict).
+    Returns a function that prints both again, for the end of the run."""
+    def print_issues():
+        print_warnings()
+        print_rule_issues(rule_issues)
+    print_issues()
+    if failed:
+        fail(f"{len(failed)} {failed_what} could not be patched, see above")
+    if strict:
+        enforce_strict(kept, rule_issues.errors, warnings.unreviewed)
+    return print_issues
+
 def copy_files(src_dir, dst_dir):
     """Copy the files under src_dir into dst_dir (merging folders), without their metadata: copying
     a folder's permissions fails on Windows drives in WSL. Returns the copied files' paths, relative."""

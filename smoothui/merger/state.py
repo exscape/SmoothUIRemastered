@@ -31,13 +31,14 @@ from ..paths import DATA_DIR
 from ..requires import OPTIONAL_FIXES
 from ..witcher3.mod_bundles import list_bundles, read_bundle_tocs
 from ..witcher3.mods_settings import ModSettings
-from ..witcher3.source_file import GAME_FILES
+from ..witcher3.source_file import GAME_FILES, SourceFile
 from . import tools_version
 from .installed import is_smoothui_folder
 from .package import PACKAGE_MANIFEST, NotHeldRecord, PackageManifest, record_path
 from .scan import (
     COMPAT_PATCH,
     PACKAGE_FOLDER,
+    FileResult,
     Scan,
     entry_needed,
     is_package_folder,
@@ -179,11 +180,20 @@ OPTIONAL_CHANGED = "an optional change was turned on or off"
 GAME_UPDATED = "the game was updated since this Smooth UI's release"
 
 
-def not_merged(status: FileStatus, copy: str, *, reason: Reason | None = None, group: str | None = None,
-               kept_out_by: str | None = None) -> str:
-    """Why a copy (e.g. "modA's copy") isn't merged, for the user: by its status (as for WHY, or
-    GROUP_LEFT_OUT) and reason. A group's file left out with it: kept_out_by, why the group is (e.g.
-    "hud_buffs can't be merged")."""
+def not_merged(status: FileStatus, origin: str, shown: str | None, *, reason: Reason | None = None,
+               group: str | None = None, kept_out_by: str | None = None, fps: float | None = None,
+               release_fps: float | None = None, held: bool = False) -> str:
+    """Why a copy (origin: whose) isn't merged, for the user, by its status (as for WHY, or GROUP_LEFT_OUT) and
+    reason, and what the game shows instead (see _shows). A group's file left out with it is said of the whole
+    group, the same for each of its files: kept_out_by, why the group is (e.g. "hud_buffs can't be merged")."""
+    text = _why_not_merged(status, copy_name(origin), reason, group, kept_out_by)
+    shows = _shows(shown, origin, group if status is FileStatus.GROUP_LEFT_OUT else None, fps, release_fps, held)
+    if shows == _CHANGES_DONT_SHOW.format(mod=origin) and text.endswith(_NOT_MERGED):
+        return f"{text[:-1]}, and its changes don't show."
+    return f"{text} {shows}".rstrip()
+
+
+def _why_not_merged(status, copy, reason, group, kept_out_by) -> str:
     if status is FileStatus.GROUP_LEFT_OUT:
         assert group is not None    # a group's file
         return (f"not merged, as the {group_name(group)} is merged whole or not at all"
@@ -195,7 +205,7 @@ def left_out_by_rule(choice, group: str | None = None, held: bool = False) -> st
     """Why a copy of a screen that our own rule leaves out (a dont-merge line; choice: its ScreenOff) isn't
     merged, for the user: by the rule's reason. A group's file: said of the group, the same for each of its
     files (not naming the file, so that they are told as one). held: the merged patches still hold it."""
-    copy = f"{choice.mod}'s copy"
+    copy = copy_name(choice.mod)
     if choice.reason == mod_reviews.ALREADY_SMOOTH:
         clause = "already at a high frame rate"
     elif choice.reason == mod_reviews.KNOWN_BROKEN:
@@ -212,6 +222,11 @@ def left_out_by_rule(choice, group: str | None = None, held: bool = False) -> st
     if choice.reason == mod_reviews.ALREADY_SMOOTH:
         return f"{copy} is already at a high frame rate, so Smooth UI leaves it as it is."
     return f"{copy} is {clause or 'left out by Smooth UI for this mod'}, so it isn't merged."
+
+
+def used_as_is(origin: str, fps: float | None) -> str:
+    """A copy (origin: whose) that runs at a high frame rate already (fps, if known), so it isn't patched"""
+    return f"{copy_name(origin)} runs at {f'{fps:g} fps' if fps else 'a high frame rate'}: used as it is"
 
 
 def played_slowly(target_fps: float, speed: float) -> str:
@@ -240,6 +255,49 @@ def package_state(result: Scan, data_dir: Path | None = DATA_DIR) -> list[FileSt
     data_dir: the merger's data folder, with the records of packages that hold no files (None: none)."""
     if not result.files:
         return []
+    package = _read_package(result, data_dir)
+    states = [_file_state(_File(package, key, file, result.group_of.get(key),
+                                package.built.not_held.get(key, _NO_RECORD), file.winner or result.off_copies.get(key)))
+              for key, file in sorted(result.files.items())]
+    return _mixed_groups(result, states)
+
+
+@dataclass(frozen=True, slots=True)
+class _Package:
+    """The installed package, as package_state compares each file with it"""
+    result: Scan
+    manifest: PackageManifest | None    # its manifest, or the record of a package that holds no files; None: none
+    manifest_problem: str | None        # why the manifest can't be read
+    toc: dict                           # see _read_toc
+    toc_problem: str | None
+    rebuilt: Cause | None               # SMOOTHUI or MERGER, if it was updated since the build
+    rebuilt_text: str | None
+    own_entry: bool                     # the package's own mods.settings entry is as a build writes it
+    reviews_changed: bool               # new reviews of mods' code (downloaded since the build) may let a screen
+                                        # that was left out be merged
+
+    @property
+    def built(self) -> PackageManifest:
+        """The manifest; an empty one if there is none (nothing recorded)"""
+        return self.manifest or _NO_MANIFEST
+
+    def fps_changed(self, key) -> bool:
+        """Whether the package was built for another frame rate for this file (a Smooth UI update tells first)"""
+        smoothui = self.built.smoothui
+        built = smoothui.hud_fps if self.result.group_of.get(key) == "hud" else smoothui.target_fps
+        return self.manifest is not None and self.rebuilt is not Cause.SMOOTHUI and built != self.result.fps_of(key)
+
+    def optional_changed(self, key) -> bool:
+        """Whether an optional fix for this file was chosen or dropped since the package was built"""
+        return any(key in OPTIONAL_FIXES[fix] for fix in set(self.built.optional_fixes) ^ self.result.optional_fixes
+                   if fix in OPTIONAL_FIXES)
+
+    def still_broken(self, record) -> bool:
+        """Whether the reviews say a copy known not to work still is (see policy.FileStatus.KNOWN_BROKEN)"""
+        return any(self.result.reviews.leaves_out(record.mod or "", review) for review in record.known_broken)
+
+
+def _read_package(result: Scan, data_dir: Path | None) -> _Package:
     assert result.mods_dir is not None  # files: Smooth UI is usable
     folder = next((mod.folder for mod in result.order if is_package_folder(mod.folder)), PACKAGE_FOLDER)
     package_dir = result.mods_dir / folder
@@ -249,239 +307,260 @@ def package_state(result: Scan, data_dir: Path | None = DATA_DIR) -> list[FileSt
         manifest, manifest_problem = PackageManifest.read(record_path(data_dir, result.mods_dir))
     installed = result.installed
     assert installed.manifest is not None   # usable
-    built = manifest or PackageManifest()   # (none: nothing recorded)
-    built_for = built.smoothui
+    built = manifest or _NO_MANIFEST
     # Only the merger's version changed: nothing the game shows is wrong (severity LOW)
-    if built_for.version != installed.version or built_for.release_created_at != installed.manifest.created_at:
+    if built.smoothui.version != installed.version or built.smoothui.release_created_at != installed.manifest.created_at:
         rebuilt, rebuilt_text = Cause.SMOOTHUI, "Smooth UI was updated"
     elif built.tools_version != tools_version():
         rebuilt, rebuilt_text = Cause.MERGER, "the merger was updated"
     else:
         rebuilt = rebuilt_text = None
-    merger_only = rebuilt is Cause.MERGER
-    # The frame rates it was built for
-    built_fps = (built_for.target_fps, built_for.hud_fps)
-
-    def fps_changed(key):
-        """Whether the package was built for another frame rate for this file (a Smooth UI update tells first)"""
-        built = built_fps[1] if groups.get(key) == "hud" else built_fps[0]
-        return manifest is not None and rebuilt is not Cause.SMOOTHUI and built != result.fps_of(key)
-
-    built_optional = set(built.optional_fixes)
-
-    def optional_changed(key):
-        """Whether an optional fix for this file was chosen or dropped since the package was built"""
-        return any(key in OPTIONAL_FIXES[fix] for fix in built_optional ^ result.optional_fixes if fix in OPTIONAL_FIXES)
-
-    # New reviews of mods' code (downloaded since the build) may let a screen that was left out be merged
-    reviews = result.reviews
-    reviews_changed = built.mod_reviews_sha256 != reviews.sha256
-
-    def still_broken(record):
-        """Whether the reviews say a copy known not to work still is (see policy.FileStatus.KNOWN_BROKEN)"""
-        return any(reviews.leaves_out(record.mod or "", review) for review in record.known_broken)
-
-    # Whether the package's own mods.settings entry is as a build writes it (see mods_settings.write_entry)
-    # (Priority 0, or any entry that a build wouldn't change because the package loads first anyway)
+    # (Priority 0, or any entry that a build wouldn't change because the package loads first anyway; see
+    # mods_settings.write_entry)
     own_entry = any(is_package_folder(mod.folder) and mod.settings is not None
                     and (mod.settings == ModSettings(True, 0) or not entry_needed(result.order, mod.settings))
                     for mod in result.order)
-    held = built.files
-    not_held = built.not_held
-    groups = result.group_of
-    was_off = set(built.groups_off)
-    screens_were_off = set(built.screens_off)
-    rules_were = built.screens_off_by_rule
-
-    states = []
-    for key in sorted(result.files):
-        file = result.files[key]
-        winner = file.winner
-        origin = winner.origin if winner else None
-
-        record_off = not_held.get(key, _NO_RECORD)
-        as_is = record_off.as_is        # the package holds the mod's copy unpatched
-        copy = winner or result.off_copies.get(key)
-        in_toc = key in toc and not as_is
-
-        def state(kind, message, severity=None, needs_build=None, cause=None, previous=None, fixes=(), key=key,
-                  origin=origin, reason=None, fps=None, speed=None):
-            needs_build = kind.needs_build if needs_build is None else needs_build
-            states.append(FileState(key, kind, message, origin, severity, needs_build, cause, previous, fixes,
-                                    groups.get(key), fps, speed, reason))
-
-        def overridden(file=file, copy=copy):
-            """The package holds it (patched or as it is), but the game loads another mod's copy"""
-            assert copy is not None     # held
-            loaded = file.loaded.folder if file.loaded else "another mod"
-            if own_entry:
-                state(State.OVERRIDDEN, f"the game uses {loaded}'s copy: it has Priority 0 too, and its name sorts "
-                      "first. Give it a priority above 0 (in mods.settings or your mod manager), then scan again",
-                      Severity.MEDIUM, origin=copy.origin)
-            else:
-                state(State.OVERRIDDEN, f"the game uses {loaded}'s copy, as the merged patches' mods.settings entry "
-                      "is missing or changed: merge again", Severity.MEDIUM, needs_build=True, origin=copy.origin)
-
-        if file.undetermined:
-            state(State.UNDETERMINED, "the load order doesn't decide which mod's copy the game uses (see the problems)")
-        elif toc_problem and (key in held or as_is or (manifest is None and winner is not None)):
-            state(State.DAMAGED, f"the merged patches can't be used ({toc_problem}): merge again", Severity.HIGH)
-        elif groups.get(key) in result.groups_off:
-            name = group_name(groups[key])
-            shows = _shows(file, origin, groups[key])
-            if key in toc:
-                state(State.CHANGED, f"merging the {name} is turned off in the settings, but the merged patches hold "
-                      f"it: merge again. {shows}", Severity.MEDIUM, needs_build=True, cause=Cause.SETTING)
-            else:
-                state(State.NOT_HELD, f"merging the {name} is turned off in the settings. {shows}", cause=Cause.TURNED_OFF)
-        elif as_is and (key not in toc or (toc[key][1].size, toc[key][1].crc) != (record_off.output_size,
-                                                                                  record_off.output_crc32)):
-            state(State.DAMAGED, "the merged patches are damaged: merge again", Severity.HIGH)
-        elif as_is and copy is None:
-            after = file.loaded_without_package
-            state(State.NO_LONGER_NEEDED, f"{record_off.mod} no longer changes it: merge again (the game then uses "
-                  f"{_copy_name(after.folder) if after else 'no copy'})", Severity.HIGH, previous=record_off.mod)
-        elif as_is and copy is not None and not record_off.same_copy(copy):
-            cause, text = _changed(record_off, copy)
-            state(State.CHANGED, f"{text}: merge again", Severity.HIGH, cause=cause, previous=record_off.mod,
-                  origin=copy.origin)
-        elif as_is and not (file.loaded and is_package_folder(file.loaded.folder)):
-            overridden()
-        elif (file.smoothui_first and copy is not None and copy.toc_entry is not None and key not in held and not as_is
-              and key not in groups and (key in result.screens_off or key in not_held)
-              and not (record_off.cant_hold and record_off.same_copy(copy))):
-            state(State.CHANGED, f"the game uses Smooth UI's copy, not {copy.origin}'s: merge again", Severity.MEDIUM,
-                  cause=Cause.SMOOTHUI_FIRST, origin=copy.origin)
-        elif key in result.screens_off and result.screens_off[key].reason is not None:
-            choice = result.screens_off[key]
-            text = left_out_by_rule(choice, groups.get(key), held=in_toc)
-            shows = _shows(file, choice.mod, groups.get(key), held=key in toc)
-            if in_toc:
-                state(State.CHANGED, f"{text} {shows}", Severity.MEDIUM, needs_build=True, cause=FileStatus.BY_RULE,
-                      reason=choice.reason, origin=choice.mod)
-            else:
-                state(State.NOT_HELD, f"{text} {shows}", cause=FileStatus.BY_RULE, reason=choice.reason,
-                      origin=choice.mod)
-        elif key in result.screens_off:
-            choice = result.screens_off[key]
-            shows = _shows(file, choice.mod, groups.get(key), held=key in toc)
-            # The same for each of a group's files (the chosen one too), so that they are told as one
-            what = (f"merging the {group_name(groups[key])} is turned off: you chose not to merge {choice.mod}'s "
-                    f"copy of {screen_name(choice.path)}{f' (on {choice.since})' if choice.since else ''}"
-                    if key in groups else
-                    f"merging {choice.mod}'s copy is turned off{f' (since {choice.since})' if choice.since else ''}")
-            if in_toc:
-                state(State.CHANGED, f"{what}, but the merged patches hold it: merge again. {shows}",
-                      Severity.MEDIUM, needs_build=True, cause=FileStatus.BY_CHOICE, origin=choice.mod)
-            else:
-                state(State.NOT_HELD, f"{what}. {shows}", cause=FileStatus.BY_CHOICE, origin=choice.mod)
-        elif in_toc:
-            record = held.get(key)
-            entry = toc[key][1]
-            if record is None:
-                why = manifest_problem or "its manifest doesn't list this screen"
-                state(State.DAMAGED, f"the merged patches are damaged ({why}): merge again", Severity.HIGH)
-            elif fps_changed(key):
-                state(State.CHANGED, f"{FPS_CHANGED}: merge again", Severity.HIGH, needs_build=True, cause=Cause.FPS)
-            elif winner is None and optional_changed(key):      # It was only held for the fix
-                state(State.CHANGED, f"{OPTIONAL_CHANGED}: merge again", Severity.MEDIUM, cause=Cause.OPTIONAL)
-            elif winner is None:
-                after = file.loaded_without_package
-                state(State.NO_LONGER_NEEDED, f"{record.mod} no longer changes it: merge again (the game then uses "
-                      f"{_copy_name(after.folder) if after else 'no copy'})", Severity.HIGH, previous=record.mod)
-            elif (entry.size, entry.crc) != (record.output_size, record.output_crc32):
-                state(State.DAMAGED, "the merged patches are damaged: merge again", Severity.HIGH)
-            elif rebuilt:
-                state(State.CHANGED, f"{rebuilt_text}: merge again", Severity.LOW if merger_only else Severity.HIGH,
-                      cause=rebuilt)
-            elif not record.same_copy(winner):
-                cause, text = _changed(record, winner)
-                state(State.CHANGED, f"{text}: merge again", Severity.HIGH, cause=cause, previous=record.mod)
-            elif not (file.loaded and is_package_folder(file.loaded.folder)):
-                overridden()
-            elif optional_changed(key):
-                state(State.CHANGED, f"{OPTIONAL_CHANGED}: merge again", Severity.MEDIUM, cause=Cause.OPTIONAL)
-            elif record.forced:
-                since = f" on {record.forced_since}" if record.forced_since else ""
-                fixes = record.fixes_not_applied
-                reason = record.reason
-                # (The window adds a colon, then the fixes)
-                text = merged_anyway(_copy_of(origin), reason, since) + (
-                    ". It is merged without some fixes" if fixes else ".")
-                state(State.UP_TO_DATE, text, cause=FileStatus.FORCED, fixes=fixes, reason=reason)
-            else:
-                fixes = record.fixes_not_applied
-                newer = (", which is newer than this Smooth UI: untested" if result.from_game.get(key) is FromGame.GAME
-                         else "")
-                speed = record.speed
-                slowly = f". {played_slowly(result.fps_of(key), speed)}" if speed and not fixes else ""
-                state(State.UP_TO_DATE, f"merged ({_copy_of(origin)}{newer})" + (", without some fixes" if fixes else "")
-                      + slowly, cause=Cause.FIXES if fixes else None, fixes=fixes, speed=speed)
-        elif key in held:
-            state(State.DAMAGED, "the merged patches are damaged (their manifest lists it, their bundle doesn't): "
-                  "merge again", Severity.HIGH)
-        elif winner is None:
-            state(State.NOTHING_TO_DO, f"no other mod changes it: the game uses {_copy_name(file.loaded.folder)}"
-                  if file.loaded else "no mod has it")
-        elif key in not_held and (status := record_off.status) not in (FileStatus.BY_CHOICE, FileStatus.BY_RULE):
-            # The game shows the winning copy, unpatched (whether the package holds it as it is or not)
-            record = record_off
-            if fps_changed(key):
-                state(State.CHANGED, f"{FPS_CHANGED}: merge again", Severity.MEDIUM, cause=Cause.FPS)
-            elif rebuilt:
-                state(State.CHANGED, f"{rebuilt_text}: merge again", Severity.LOW if merger_only else Severity.MEDIUM,
-                      cause=rebuilt)
-            elif not record.same_copy(winner):
-                cause, text = _changed(record, winner)
-                state(State.CHANGED, f"{text}: merge again", Severity.MEDIUM, cause=cause, previous=record.mod)
-            elif reviews_changed and (status is FileStatus.LEFT_OUT
-                                      or (status is FileStatus.KNOWN_BROKEN and not still_broken(record))):
-                state(State.CHANGED, "the merger was updated since this screen was left out: merge again, as it may "
-                      "merge it now", Severity.MEDIUM, cause=Cause.MERGER)
-            elif status is FileStatus.UNCHANGED and optional_changed(key):     # The fix may change this copy
-                state(State.CHANGED, f"{OPTIONAL_CHANGED}: merge again", Severity.MEDIUM, cause=Cause.OPTIONAL)
-            elif status is FileStatus.UNCHANGED:
-                fps, speed = record.fps, record.speed
-                runs = f"runs at {fps:g} fps" if fps else "runs at a high frame rate"
-                slowly = f". {played_slowly(result.fps_of(key), speed)}" if speed else ""
-                state(State.NOT_HELD, f"{_copy_of(origin)} {runs}: used as it is{slowly}", cause=status,
-                      fps=fps, speed=speed)
-            else:
-                # Short, for the user: the technical reasons are in the merge's log
-                group, reason = groups.get(key), record.reason
-                kept_out_by = "; ".join(record.reasons) if status is FileStatus.GROUP_LEFT_OUT else None
-                text = not_merged(status, _copy_of(origin), reason=reason, group=group, kept_out_by=kept_out_by)
-                # The same for each of a group's files left out with it, so that they are told as one
-                shows = _shows(file, origin, group if status is FileStatus.GROUP_LEFT_OUT else None, result.fps_of(key),
-                               installed.fps, held=as_is)
-                if shows == _CHANGES_DONT_SHOW.format(mod=origin) and text.endswith(_NOT_MERGED):
-                    text, shows = f"{text[:-1]}, and its changes don't show.", ""
-                state(State.NOT_HELD, f"{text} {shows}".rstrip(), cause=status, reason=reason)
-        elif manifest is None and manifest_problem is None:
-            state(State.NOT_BUILT, f"{_copy_of(origin)} isn't merged yet", Severity.MEDIUM)
-        elif fps_changed(key):
-            state(State.NOT_BUILT, f"{FPS_CHANGED}: merge again", Severity.MEDIUM, cause=Cause.FPS)
-        elif key in rules_were:
-            what = f"the {group_name(groups[key])}" if key in groups else _copy_of(origin)
-            state(State.NOT_BUILT, f"Smooth UI no longer leaves {what} out: merge again", Severity.MEDIUM,
-                  cause=FileStatus.BY_RULE)
-        elif key in screens_were_off:
-            what = f"the {group_name(groups[key])}" if key in groups else _copy_of(origin)
-            state(State.NOT_BUILT, f"merging {what} is no longer turned off since the last merge: merge again",
-                  Severity.MEDIUM, cause=FileStatus.BY_CHOICE)
-        elif groups.get(key) in was_off:
-            state(State.NOT_BUILT, f"merging the {group_name(groups[key])} was turned on in the settings since the last "
-                  "merge: merge again", Severity.MEDIUM, cause=Cause.SETTING)
-        elif result.from_game.get(key) is FromGame.GAME:
-            state(State.NOT_BUILT, f"{GAME_UPDATED}: merge again", Severity.MEDIUM, cause=Cause.GAME)
-        elif result.from_game.get(key) is FromGame.OPTIONAL:
-            state(State.NOT_BUILT, f"{OPTIONAL_CHANGED}: merge again", Severity.MEDIUM, cause=Cause.OPTIONAL)
-        else:
-            state(State.NOT_BUILT, f"{_copy_of(origin)} is new since the last merge: merge again", Severity.MEDIUM)
-    return _whole_groups(result, states)
+    return _Package(result, manifest, manifest_problem, toc, toc_problem, rebuilt, rebuilt_text, own_entry,
+                    built.mod_reviews_sha256 != result.reviews.sha256)
 
 
-def _whole_groups(result: Scan, states: list[FileState]) -> list[FileState]:
+@dataclass(frozen=True, slots=True)
+class _File:
+    """One file of the scan, as package_state decides its FileState"""
+    package: _Package
+    key: str                    # profile key
+    file: FileResult
+    group: str | None
+    record_off: NotHeldRecord   # its record in the manifest's not_held (_NO_RECORD: none)
+    copy: SourceFile | None     # the winning copy, or the copy of a screen the user chose not to merge
+
+    @property
+    def winner(self) -> SourceFile | None:
+        return self.file.winner
+
+    @property
+    def origin(self) -> str | None:
+        return self.file.winner.origin if self.file.winner else None
+
+    @property
+    def shown(self) -> str | None:
+        """The folder the game loads it from without the package, if any"""
+        loaded = self.file.loaded_without_package
+        return loaded.folder if loaded else None
+
+    @property
+    def as_is(self) -> bool:
+        """Whether the package holds the mod's copy unpatched"""
+        return self.record_off.as_is
+
+    @property
+    def in_toc(self) -> bool:
+        """Whether the package holds a patched copy of it"""
+        return self.key in self.package.toc and not self.as_is
+
+    def state(self, kind: State, message: str, severity: Severity | None = None, needs_build: bool | None = None,
+              cause: Cause | FileStatus | None = None, previous: str | None = None, fixes: tuple[str, ...] = (),
+              origin: str | None = None, reason: Reason | str | None = None, fps: float | None = None,
+              speed: float | None = None) -> FileState:
+        """origin: the mod whose copy it is about (default: the winner's)"""
+        return FileState(self.key, kind, message, self.origin if origin is None else origin, severity,
+                         kind.needs_build if needs_build is None else needs_build, cause, previous, fixes, self.group,
+                         fps, speed, reason)
+
+
+def _file_state(f: _File) -> FileState:
+    """The FileState of one file. The order of the checks matters: the first that applies decides."""
+    package, result, key, file = f.package, f.package.result, f.key, f.file
+    if file.undetermined:
+        return f.state(State.UNDETERMINED, "the load order doesn't decide which mod's copy the game uses (see the problems)")
+    if package.toc_problem and (key in package.built.files or f.as_is or (package.manifest is None and f.winner is not None)):
+        return f.state(State.DAMAGED, f"the merged patches can't be used ({package.toc_problem}): merge again", Severity.HIGH)
+    if f.group in result.groups_off:
+        assert f.group is not None
+        name = group_name(f.group)
+        shows = _shows(f.shown, f.origin, f.group)
+        if key in package.toc:
+            return f.state(State.CHANGED, f"merging the {name} is turned off in the settings, but the merged patches "
+                           f"hold it: merge again. {shows}", Severity.MEDIUM, needs_build=True, cause=Cause.SETTING)
+        return f.state(State.NOT_HELD, f"merging the {name} is turned off in the settings. {shows}", cause=Cause.TURNED_OFF)
+    if f.as_is and (state := _held_as_is(f)):
+        return state
+    copy, record_off = f.copy, f.record_off
+    if (file.smoothui_first and copy is not None and copy.toc_entry is not None and key not in package.built.files
+            and not f.as_is and f.group is None and (key in result.screens_off or key in package.built.not_held)
+            and not (record_off.cant_hold and record_off.same_copy(copy))):
+        return f.state(State.CHANGED, f"the game uses Smooth UI's copy, not {copy.origin}'s: merge again",
+                       Severity.MEDIUM, cause=Cause.SMOOTHUI_FIRST, origin=copy.origin)
+    if key in result.screens_off:
+        return _screen_off(f)
+    if f.in_toc:
+        return _held(f)
+    if key in package.built.files:
+        return f.state(State.DAMAGED, "the merged patches are damaged (their manifest lists it, their bundle doesn't): "
+                       "merge again", Severity.HIGH)
+    if f.winner is None:
+        return f.state(State.NOTHING_TO_DO, f"no other mod changes it: the game uses {copy_name(file.loaded.folder)}"
+                       if file.loaded else "no mod has it")
+    if key in package.built.not_held and record_off.status not in (FileStatus.BY_CHOICE, FileStatus.BY_RULE):
+        return _not_held(f)
+    return _not_built(f)
+
+
+def _held_as_is(f: _File) -> FileState | None:
+    """For a file whose copy the package holds as it is (unpatched): its FileState if that copy is wrong now;
+    None if it is still the right one"""
+    file, record, copy, toc = f.file, f.record_off, f.copy, f.package.toc
+    if f.key not in toc or (toc[f.key][1].size, toc[f.key][1].crc) != (record.output_size, record.output_crc32):
+        return f.state(State.DAMAGED, "the merged patches are damaged: merge again", Severity.HIGH)
+    if copy is None:
+        return _no_longer_needed(f, record.mod)
+    if not record.same_copy(copy):
+        cause, text = _changed(record, copy)
+        return f.state(State.CHANGED, f"{text}: merge again", Severity.HIGH, cause=cause, previous=record.mod,
+                       origin=copy.origin)
+    if not (file.loaded and is_package_folder(file.loaded.folder)):
+        return _overridden(f)
+    return None
+
+
+def _no_longer_needed(f: _File, mod: str | None) -> FileState:
+    """The package holds a copy of mod's (patched or as it is), but no mod changes the file now"""
+    return f.state(State.NO_LONGER_NEEDED, f"{mod} no longer changes it: merge again (the game then uses "
+                   f"{copy_name(f.shown) if f.shown else 'no copy'})", Severity.HIGH, previous=mod)
+
+
+def _overridden(f: _File) -> FileState:
+    """The package holds it (patched or as it is), but the game loads another mod's copy"""
+    assert f.copy is not None     # held
+    loaded = f.file.loaded.folder if f.file.loaded else "another mod"
+    if f.package.own_entry:
+        return f.state(State.OVERRIDDEN, f"the game uses {loaded}'s copy: it has Priority 0 too, and its name sorts "
+                       "first. Give it a priority above 0 (in mods.settings or your mod manager), then scan again",
+                       Severity.MEDIUM, origin=f.copy.origin)
+    return f.state(State.OVERRIDDEN, f"the game uses {loaded}'s copy, as the merged patches' mods.settings entry "
+                   "is missing or changed: merge again", Severity.MEDIUM, needs_build=True, origin=f.copy.origin)
+
+
+def _screen_off(f: _File) -> FileState:
+    """A screen the user chose not to merge (or a file of its group), or that our own rule leaves out"""
+    key, group, held = f.key, f.group, f.key in f.package.toc
+    choice = f.package.result.screens_off[key]
+    shows = _shows(f.shown, choice.mod, group, held=held)
+    if choice.reason is not None:
+        text = left_out_by_rule(choice, group, held=f.in_toc)
+        if f.in_toc:
+            return f.state(State.CHANGED, f"{text} {shows}", Severity.MEDIUM, needs_build=True,
+                           cause=FileStatus.BY_RULE, reason=choice.reason, origin=choice.mod)
+        return f.state(State.NOT_HELD, f"{text} {shows}", cause=FileStatus.BY_RULE, reason=choice.reason,
+                       origin=choice.mod)
+    # The same for each of a group's files (the chosen one too), so that they are told as one
+    what = (f"merging the {group_name(group)} is turned off: you chose not to merge {choice.mod}'s "
+            f"copy of {screen_name(choice.path)}{f' (on {choice.since})' if choice.since else ''}"
+            if group else
+            f"merging {choice.mod}'s copy is turned off{f' (since {choice.since})' if choice.since else ''}")
+    if f.in_toc:
+        return f.state(State.CHANGED, f"{what}, but the merged patches hold it: merge again. {shows}",
+                       Severity.MEDIUM, needs_build=True, cause=FileStatus.BY_CHOICE, origin=choice.mod)
+    return f.state(State.NOT_HELD, f"{what}. {shows}", cause=FileStatus.BY_CHOICE, origin=choice.mod)
+
+
+def _held(f: _File) -> FileState:
+    """A file the package holds a patched copy of"""
+    package, result, key, file, winner = f.package, f.package.result, f.key, f.file, f.winner
+    record = package.built.files.get(key)
+    entry = package.toc[key][1]
+    if record is None:
+        why = package.manifest_problem or "its manifest doesn't list this screen"
+        return f.state(State.DAMAGED, f"the merged patches are damaged ({why}): merge again", Severity.HIGH)
+    if package.fps_changed(key):
+        return f.state(State.CHANGED, f"{FPS_CHANGED}: merge again", Severity.HIGH, needs_build=True, cause=Cause.FPS)
+    if winner is None and package.optional_changed(key):      # It was only held for the fix
+        return f.state(State.CHANGED, f"{OPTIONAL_CHANGED}: merge again", Severity.MEDIUM, cause=Cause.OPTIONAL)
+    if winner is None:
+        return _no_longer_needed(f, record.mod)
+    if (entry.size, entry.crc) != (record.output_size, record.output_crc32):
+        return f.state(State.DAMAGED, "the merged patches are damaged: merge again", Severity.HIGH)
+    if package.rebuilt:
+        return f.state(State.CHANGED, f"{package.rebuilt_text}: merge again",
+                       Severity.LOW if package.rebuilt is Cause.MERGER else Severity.HIGH, cause=package.rebuilt)
+    if not record.same_copy(winner):
+        cause, text = _changed(record, winner)
+        return f.state(State.CHANGED, f"{text}: merge again", Severity.HIGH, cause=cause, previous=record.mod)
+    if not (file.loaded and is_package_folder(file.loaded.folder)):
+        return _overridden(f)
+    if package.optional_changed(key):
+        return f.state(State.CHANGED, f"{OPTIONAL_CHANGED}: merge again", Severity.MEDIUM, cause=Cause.OPTIONAL)
+    fixes = record.fixes_not_applied
+    if record.forced:
+        since = f" on {record.forced_since}" if record.forced_since else ""
+        # (The window adds a colon, then the fixes)
+        text = merged_anyway(copy_name(f.origin), record.reason, since) + (
+            ". It is merged without some fixes" if fixes else ".")
+        return f.state(State.UP_TO_DATE, text, cause=FileStatus.FORCED, fixes=fixes, reason=record.reason)
+    newer = ", which is newer than this Smooth UI: untested" if result.from_game.get(key) is FromGame.GAME else ""
+    speed = record.speed
+    slowly = f". {played_slowly(result.fps_of(key), speed)}" if speed and not fixes else ""
+    return f.state(State.UP_TO_DATE, f"merged ({copy_name(f.origin)}{newer})" + (", without some fixes" if fixes else "")
+                   + slowly, cause=Cause.FIXES if fixes else None, fixes=fixes, speed=speed)
+
+
+def _not_held(f: _File) -> FileState:
+    """A file the last build recorded as not held (for its status, not the user's choice or our rule): the
+    game shows the winning copy, unpatched (whether the package holds it as it is or not)"""
+    package, result, key, record, winner = f.package, f.package.result, f.key, f.record_off, f.winner
+    assert winner is not None   # see _file_state
+    status = record.status
+    if package.fps_changed(key):
+        return f.state(State.CHANGED, f"{FPS_CHANGED}: merge again", Severity.MEDIUM, cause=Cause.FPS)
+    if package.rebuilt:
+        return f.state(State.CHANGED, f"{package.rebuilt_text}: merge again",
+                       Severity.LOW if package.rebuilt is Cause.MERGER else Severity.MEDIUM, cause=package.rebuilt)
+    if not record.same_copy(winner):
+        cause, text = _changed(record, winner)
+        return f.state(State.CHANGED, f"{text}: merge again", Severity.MEDIUM, cause=cause, previous=record.mod)
+    if package.reviews_changed and (status is FileStatus.LEFT_OUT
+                                    or (status is FileStatus.KNOWN_BROKEN and not package.still_broken(record))):
+        return f.state(State.CHANGED, "the merger was updated since this screen was left out: merge again, as it may "
+                       "merge it now", Severity.MEDIUM, cause=Cause.MERGER)
+    if status is FileStatus.UNCHANGED and package.optional_changed(key):     # The fix may change this copy
+        return f.state(State.CHANGED, f"{OPTIONAL_CHANGED}: merge again", Severity.MEDIUM, cause=Cause.OPTIONAL)
+    if status is FileStatus.UNCHANGED:
+        fps, speed = record.fps, record.speed
+        slowly = f". {played_slowly(result.fps_of(key), speed)}" if speed else ""
+        return f.state(State.NOT_HELD, f"{used_as_is(winner.origin, fps)}{slowly}", cause=status, fps=fps, speed=speed)
+    # Short, for the user: the technical reasons are in the merge's log
+    kept_out_by = "; ".join(record.reasons) if status is FileStatus.GROUP_LEFT_OUT else None
+    text = not_merged(status, winner.origin, f.shown, reason=record.reason, group=f.group, kept_out_by=kept_out_by,
+                    fps=result.fps_of(key), release_fps=result.installed.fps, held=f.as_is)
+    return f.state(State.NOT_HELD, text, cause=status, reason=record.reason)
+
+
+def _not_built(f: _File) -> FileState:
+    """A file another mod ships, which the last build has no record of"""
+    package, result, key, group = f.package, f.package.result, f.key, f.group
+    built = package.built
+    if package.manifest is None and package.manifest_problem is None:
+        return f.state(State.NOT_BUILT, f"{copy_name(f.origin)} isn't merged yet", Severity.MEDIUM)
+    if package.fps_changed(key):
+        return f.state(State.NOT_BUILT, f"{FPS_CHANGED}: merge again", Severity.MEDIUM, cause=Cause.FPS)
+    what = f"the {group_name(group)}" if group else copy_name(f.origin)
+    if key in built.screens_off_by_rule:
+        return f.state(State.NOT_BUILT, f"Smooth UI no longer leaves {what} out: merge again", Severity.MEDIUM,
+                       cause=FileStatus.BY_RULE)
+    if key in built.screens_off:
+        return f.state(State.NOT_BUILT, f"merging {what} is no longer turned off since the last merge: merge again",
+                       Severity.MEDIUM, cause=FileStatus.BY_CHOICE)
+    if group in built.groups_off:
+        return f.state(State.NOT_BUILT, f"merging {what} was turned on in the settings since the last merge: "
+                       "merge again", Severity.MEDIUM, cause=Cause.SETTING)
+    if result.from_game.get(key) is FromGame.GAME:
+        return f.state(State.NOT_BUILT, f"{GAME_UPDATED}: merge again", Severity.MEDIUM, cause=Cause.GAME)
+    if result.from_game.get(key) is FromGame.OPTIONAL:
+        return f.state(State.NOT_BUILT, f"{OPTIONAL_CHANGED}: merge again", Severity.MEDIUM, cause=Cause.OPTIONAL)
+    return f.state(State.NOT_BUILT, f"{copy_name(f.origin)} is new since the last merge: merge again", Severity.MEDIUM)
+
+
+def _mixed_groups(result: Scan, states: list[FileState]) -> list[FileState]:
     """states, for a package holding a group (see the module's doc): while the game loads some of the group's
     files from the package, the others (each not patched, e.g. a file a mod added to the group since) leave
     it mixed, which is as bad as a wrong copy. (If the game loads none of them from the package, e.g. its
@@ -530,7 +609,7 @@ def carried_force(result: Scan) -> tuple[list[str], list[str]]:
     assert result.mods_dir is not None  # a usable scan
     manifest, _ = PackageManifest.read(result.mods_dir / folder / PACKAGE_MANIFEST)
     force, notes = [], []
-    for key, record in sorted((manifest or PackageManifest()).files.items()):
+    for key, record in sorted((manifest or _NO_MANIFEST).files.items()):
         if not record.forced or key in result.screens_off:
             continue
         file = result.files.get(key)
@@ -563,44 +642,44 @@ def _read_toc(package_dir, keys):
 def _changed(record, winner) -> tuple[Cause, str]:
     """(FileState.cause, the message) for a record about another copy than the winner's"""
     if (record.mod or "").lower() != winner.origin.lower():
-        return Cause.LOAD_ORDER, f"{_copy_of(winner.origin)} is used now, not {_copy_of(record.mod)}"
+        return Cause.LOAD_ORDER, f"{copy_name(winner.origin)} is used now, not {copy_name(record.mod)}"
     return Cause.UPDATED, "the game was updated" if winner.origin == GAME_FILES else f"{winner.origin} was updated"
 
 
-def _copy_of(origin):
-    """A copy, by where it came from (a mod's folder, or GAME_FILES), for messages"""
-    return "the game's own copy" if origin == GAME_FILES else f"{origin}'s copy"
+def copy_name(origin):
+    """A copy, by where it came from (a mod's folder, Smooth UI's own or a compat patch's, or GAME_FILES), for
+    messages"""
+    if origin == GAME_FILES:
+        return "the game's own copy"
+    if origin and is_smoothui_folder(origin):
+        return "Smooth UI's own copy"
+    if origin and COMPAT_PATCH.fullmatch(origin):
+        return f"the copy of {origin} (a Smooth UI compat patch)"
+    return f"{origin}'s copy"
 
 
 # For a file the manifest has no record of in not_held
 _NO_RECORD = NotHeldRecord()
+_NO_MANIFEST = PackageManifest()
 _CHANGES_DONT_SHOW = "{mod}'s changes don't show."
 _NOT_MERGED = "so it isn't merged."
 
 
-def _shows(file, origin, group=None, fps=None, release_fps=None, held=False):
+def _shows(shown, origin, group=None, fps=None, release_fps=None, held=False):
     """What the game shows for a file while the package doesn't hold it, as a sentence: its own copy (the
     game's or its mod's; origin: that mod, if known), said of group if given (see original_frame_rate), or
-    another copy that comes first (Smooth UI's own, then without the mod's changes, or a compat patch's). fps: the
-    rate it is merged for, if not release_fps, the installed Smooth UI's (Smooth UI's own copy then plays slowly, or
-    less smoothly); held: the package holds the mod's copy as it is, or will once merged again"""
+    another copy that comes first (shown: the folder the game loads it from without the package, if any: Smooth
+    UI's own, then without the mod's changes, or a compat patch's). fps: the rate it is merged for, if not
+    release_fps, the installed Smooth UI's (Smooth UI's own copy then plays slowly, or less smoothly); held: the
+    package holds the mod's copy as it is, or will once merged again"""
     if held:
         return original_frame_rate(group)
-    shown = file.loaded_without_package
-    if shown and is_smoothui_folder(shown.folder) and origin not in (None, GAME_FILES):
+    if shown and is_smoothui_folder(shown) and origin not in (None, GAME_FILES):
         return _CHANGES_DONT_SHOW.format(mod=origin)
-    if shown and shown.folder != origin and (is_smoothui_folder(shown.folder) or COMPAT_PATCH.fullmatch(shown.folder)):
-        if fps and fps != release_fps and is_smoothui_folder(shown.folder):
+    if shown and shown != origin and (is_smoothui_folder(shown) or COMPAT_PATCH.fullmatch(shown)):
+        if fps and fps != release_fps and is_smoothui_folder(shown):
             effect = (f": it plays at {fps / release_fps:.0%} speed" if fps < release_fps
                       else ", so it looks less smooth")
-            return f"The game uses {_copy_name(shown.folder)} instead, made for {release_fps} fps{effect}."
-        return f"The game uses {_copy_name(shown.folder)} instead."
+            return f"The game uses {copy_name(shown)} instead, made for {release_fps} fps{effect}."
+        return f"The game uses {copy_name(shown)} instead."
     return original_frame_rate(group)
-
-
-def _copy_name(folder):
-    if is_smoothui_folder(folder):
-        return "Smooth UI's own copy"
-    if COMPAT_PATCH.fullmatch(folder):
-        return f"the copy of {folder} (a Smooth UI compat patch)"
-    return f"{folder}'s copy"

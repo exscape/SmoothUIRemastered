@@ -19,10 +19,10 @@ import logging
 from ..common import fail, profile_key
 from ..log import HEADING
 from ..manifests import ReleaseManifest
+from ..paths import shown_path
 from .manifest_diff import describe_commit, file_changes
 from .shared import (
     COMPAT_MANIFEST_DIR,
-    REPO_ROOT,
     build_fps,
     load_manifest,
     read_manifest,
@@ -105,8 +105,7 @@ def print_compat_status(version_or_path, patches: list[tuple] | None = None, mod
         log.info(f"{'OUTDATED' if problems else 'Up to date':<10}  {_describe(patch)}")
     outdated = [result for result in results if result[2]]
     for path, patch, problems in outdated:
-        shown_path = path.relative_to(REPO_ROOT) if path.is_relative_to(REPO_ROOT) else path
-        log.info(f"\n{_describe(patch)}  [{shown_path}]")
+        log.info(f"\n{_describe(patch)}  [{shown_path(path)}]")
         log.info("\n".join(f"  {problem}" for problem in problems))
     if outdated:
         log.warning(f"\n{len(outdated)} compat patch(es) need a rebuild for {version}. For a patch that was "

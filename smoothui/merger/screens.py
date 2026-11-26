@@ -80,6 +80,11 @@ def screen_label(path: str) -> str:
     return name if name == file_name(path) else f"{name} ({file_name(path)})"
 
 
+def join_names(names: list[str]) -> str:
+    """names as a list for the user, e.g. "a, b and c" """
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+
+
 def by_group(items: list, said) -> list[tuple[str, Any]]:
     """items (each with a path, and a group or None) as (a label, the item), to list them: a group's items that
     say the same (said(item)) as one entry, e.g. ("HUD (25 other files)", the first of them), after the

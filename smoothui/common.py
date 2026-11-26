@@ -1,3 +1,4 @@
+import datetime
 import logging
 import platform
 import re
@@ -58,6 +59,10 @@ def normalize_version(ver):
     if not ver.startswith("v"):
         ver = "v" + ver
     return ver
+
+def timestamp():
+    """Now, in UTC, as the manifests record it (e.g. 2026-11-13T12:00:00+00:00)"""
+    return datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds")
 
 def profile_key(rel):
     """One comparable spelling for a profile path: lowercase, slash-separated"""

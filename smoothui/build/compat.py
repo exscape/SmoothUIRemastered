@@ -13,7 +13,6 @@
 # Example usage: python build-compat.py modOtherUI.zip --mod-name OtherMod --mod-version 1.0 --smooth-version 0.3
 
 import argparse
-import datetime
 import logging
 import shutil
 import zipfile
@@ -23,10 +22,11 @@ from pathlib import Path
 import py7zr
 import rarfile
 
-from ..common import fail, normalize_version, profile_key
+from ..common import fail, normalize_version, profile_key, timestamp
 from ..log import HEADING, set_verbose
 from ..manifests import ReleaseManifest
 from ..patcher import dev_mode
+from ..paths import shown_path
 from ..witcher3 import mod_bundles
 from ..witcher3.mod_bundles import list_bundles
 from ..witcher3.source_file import SourceFile
@@ -37,9 +37,9 @@ from .reviewed_warnings import print_warning_summary
 from .shared import (
     REPO_ROOT,
     build_version,
+    check_results,
     compat_manifest_path,
     config_paths,
-    enforce_strict,
     finish_work_dir,
     install_and_launch,
     is_dev_version,
@@ -47,7 +47,6 @@ from .shared import (
     load_config,
     pack_content,
     patcher_commit,
-    print_rule_issues,
     release_manifest_paths,
     split_build_version,
     version_key,
@@ -352,20 +351,12 @@ def make_patch(version, manifest: ReleaseManifest, their_files, origin, patched_
                      *(f"    reviewed: {review}" for review in warnings.unreviewed)]
     print_warnings = partial(print_warning_summary, warnings, how_to_accept=how_to_accept,
                              reviewed_source=str(args.overrides))
-    print_warnings()
-    print_rule_issues(rule_issues)
     # A conflicting file missing from the patch would let our main mod's version
     # override the other mod's changes to that screen.
-    if failed:
-        fail(f"{len(failed)} conflicting file(s) could not be patched, see above")
-    if args.strict:
-        enforce_strict(kept, rule_issues.errors, warnings.unreviewed)
+    print_issues = check_results(kept, failed, warnings, rule_issues, print_warnings, strict=args.strict,
+                                 failed_what="conflicting file(s)")
     if not patched:
         fail("no patched files were produced, aborting.")
-
-    def print_issues():
-        print_warnings()
-        print_rule_issues(rule_issues)
     return print_issues, patched
 
 def write_patch_manifest(version, manifest: ReleaseManifest, args, mod_version, zip_out, their_files, patched):
@@ -405,8 +396,8 @@ def write_patch_manifest(version, manifest: ReleaseManifest, args, mod_version, 
         "overrides": str(args.overrides) if args.overrides else None,
         "patcher_commit": commit,
         "patcher_uncommitted_changes": uncommitted,
-        "created_at": datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds"),
-        "output_zip": str(zip_out.relative_to(REPO_ROOT)) if zip_out.is_relative_to(REPO_ROOT) else str(zip_out),
+        "created_at": timestamp(),
+        "output_zip": str(shown_path(zip_out)),
         # Every .redswf the other mod ships, patched or not
         "other_mod_files": their_swf_paths(their_files),
         "files": files,

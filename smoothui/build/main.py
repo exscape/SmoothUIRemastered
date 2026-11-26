@@ -6,16 +6,16 @@
 # it makes outdated (see compat_status.py); other builds are at --fps.
 
 import argparse
-import datetime
 import logging
 import re
 import shutil
 from functools import partial
 
-from ..common import fail, profile_key
+from ..common import fail, profile_key, timestamp
 from ..log import HEADING, set_verbose
 from ..manifests import GameCopy, load_manifest
 from ..patcher import dev_mode, patcher_core
+from ..paths import shown_path
 from ..requires import setting_requirement
 from ..witcher3.source_file import GAME_FILES, SourceFile
 from .compat_status import print_compat_status
@@ -34,8 +34,8 @@ from .shared import (
     REPO_ROOT,
     add_mod_files,
     build_version,
+    check_results,
     config_paths,
-    enforce_strict,
     finish_work_dir,
     install_and_launch,
     latest_manifests,
@@ -44,7 +44,6 @@ from .shared import (
     pack_content,
     patcher_commit,
     print_file_result,
-    print_rule_issues,
     write_build_record,
     write_manifest,
     write_patched_files,
@@ -246,17 +245,8 @@ def build(args, config, paths, version, fps):
         warnings = WarningReview(load_reviewed()).summarize([*patched, *kept], unchecked=len(failed))
     print_warnings = partial(print_warning_summary, warnings, reviewed_source="config/reviewed_warnings.txt",
                              how_to_accept=["Once checked, run again with --accept-warnings to mark them as reviewed."])
-    print_warnings()
     rule_issues = patcher_core.find_rule_issues(patched, kept, shared_settings)
-    print_rule_issues(rule_issues)
-    if failed:
-        fail(f"{len(failed)} file(s) could not be patched, see above")
-    if args.strict:
-        enforce_strict(kept, rule_issues.errors, warnings.unreviewed)
-
-    def print_issues():
-        print_warnings()
-        print_rule_issues(rule_issues)
+    print_issues = check_results(kept, failed, warnings, rule_issues, print_warnings, strict=args.strict)
 
     if args.dry_run:
         return print_issues
@@ -310,8 +300,8 @@ def build(args, config, paths, version, fps):
             "patcher_commit": commit,
             "patcher_uncommitted_changes": uncommitted,
             "targeted_game_version": config['versions'].get('targeted_game_version'),
-            "created_at": datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds"),
-            "output_zip": str(zip_out.relative_to(REPO_ROOT)) if zip_out.is_relative_to(REPO_ROOT) else str(zip_out),
+            "created_at": timestamp(),
+            "output_zip": str(shown_path(zip_out)),
         })
         if args.make_release:
             print_changes_since_previous(version)
