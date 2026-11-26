@@ -1,9 +1,13 @@
 # v1.0.0
 
-No huge updates because of the v1.0.0 name, but I think it fits, as the software is pretty feature-complete.
+* Improved: the merger now re-scans when the window is activated (when you switch to it), to avoid showing outdated information.
+* Improved: the game's panel/tab highlight behavior on mouseover (e.g. inventory, character, world map) changed in 5.02; the existing fix was updated to fix a new game issue (and still works with mods based on 5.01/5.01c files).
+* Improved: never show "... and 1 more file" in the list of HUD files merged, but show the extra file instead. The message is still used when 2+ mods are not shown.
+* Fixed: launching the game from Steam while the merger was already open made Steam think the game had exited immediately, so Steam features (e.g. Steam Input, Steam overlay, Steam Game Recording, game time counting) didn't work.
+* * Also, the merger now uses the launcher layout when activated this way (e.g. "Merge and play" rather than "Merge").
 
-* Fixed: never show "... and 1 more file" in the list of HUD files merged, but show the extra file instead. The message is still used when 2+ mods are left out to avoid excessive verbosity in the GUI.
-* Fixed: tab highlight on mouseover (e.g. inventory, character, world map) behavior changed in 5.02; the fix was updated to work in 5.02 (as well as 5.01c).
+There is also some further behind-the-scenes work with code improvements/refactoring.
+The version number seems fitting as everything is essentially feature complete.
 
 # v0.9.9
 
