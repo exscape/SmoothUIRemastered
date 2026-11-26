@@ -11,7 +11,7 @@
                       mirroring it into dist/SmoothUIMerger/
     --out DIR         build into DIR instead (inside build/), and leave it there
     --install         also mirror the build into the tools' folder in the game folder (config.toml's game_path, see
-                      INSTALL_FOLDER), keeping its data/
+                      INSTALL_FOLDER) and in each of tools_install_extra's, keeping their data/
     --force           build even if nothing the build uses has changed since the last build into build/dist/
                       (see fingerprint): without it, that build is reused, so --install after a build is quick
 
@@ -92,8 +92,8 @@ def parse_args():
     parser.add_argument("--out", type=Path, metavar="DIR",
                         help="build into DIR (inside build/, deleted first) and leave it there")
     parser.add_argument("--install", action="store_true",
-                        help="also replace everything in the tools' folder in the game folder (config.toml's game_path) "
-                             "but its data\\ with the build")
+                        help="also replace everything in the tools' folder in the game folder (config.toml's game_path, "
+                             "and tools_install_extra's) but its data\\ with the build")
     parser.add_argument("--force", action="store_true",
                         help="build even if nothing has changed since the last build into build/dist/")
     # zip: None, "" (the default zip) or a path. No type=Path: argparse would also convert the "" to Path("."), the current folder
@@ -344,19 +344,26 @@ def read_config():
         return tomllib.load(f)
 
 
-def install_dir():
-    """The tools' folder in the game folder (for --install), from [paths] game_path in config.toml"""
-    game = read_config().get("paths", {}).get("game_path")
+def install_dirs():
+    """The tools' folders in the game folders (for --install), from [paths] game_path and tools_install_extra
+    (a list) in config.toml"""
+    paths = read_config().get("paths", {})
+    game = paths.get("game_path")
     if not isinstance(game, str):
         raise SystemExit(f"ERROR: --install: no [paths] game_path in {CONFIG}")
-    folder = Path(game) / INSTALL_FOLDER
-    if not folder.is_dir():
-        raise SystemExit(f"ERROR: --install: no folder {folder}")
-    return folder
+    extra = paths.get("tools_install_extra", [])
+    if not isinstance(extra, list) or not all(isinstance(p, str) for p in extra):
+        raise SystemExit(f"ERROR: [paths] tools_install_extra in {CONFIG} must be a list of paths, not {extra!r}")
+    folders = [Path(p) / INSTALL_FOLDER for p in [game, *extra]]
+    for folder in folders:
+        if not folder.is_dir():
+            raise SystemExit(f"ERROR: --install: no folder {folder}")
+    return folders
 
 
 def mirror(built, target):
-    """Make target the same as built, except for its data\\ (robocopy: copies only what changed)"""
+    """Make target the same as built, except for its data\\ (robocopy: copies only what changed). Returns whether
+    it worked."""
     # /XD with a full path: only that folder. Exit codes below 8 mean success. Its output (which lists each file
     # it deletes) only on failure.
     command = ["robocopy", str(built), str(target), "/MIR", "/XD", str(target / "data"), "/R:2", "/W:1",
@@ -365,8 +372,11 @@ def mirror(built, target):
     code = result.returncode
     if code >= 8:
         print(result.stdout, result.stderr, sep="", end="")
-        raise SystemExit(f"ERROR: robocopy failed (exit code {code}): is SmoothUILauncher.exe or SmoothUIMerger.exe running?")
+        print(f"ERROR: robocopy into {target} failed (exit code {code}): is SmoothUILauncher.exe or SmoothUIMerger.exe "
+              "running?", file=sys.stderr)
+        return False
     print(f"Mirrored into: {target}")
+    return True
 
 
 def manifests_to_ship(dev_manifests):
@@ -478,7 +488,7 @@ def main():
     if in_wsl():
         run_on_windows(args)
     check_python()
-    install = install_dir() if args.install else None     # before the build: it fails if there's none
+    installs = install_dirs() if args.install else []     # before the build: it fails if one is missing
     out_dir = (args.out or BUILD_DIR).resolve()
     if not out_dir.is_relative_to(ROOT / "build") and not (ROOT / "build").is_symlink():
         raise SystemExit(f"ERROR: --out must be inside {ROOT / 'build'} (it is deleted first), not {out_dir}")
@@ -497,10 +507,12 @@ def main():
 
     if args.zip is not None:
         write_zip(out_dir, Path(args.zip) if args.zip else ROOT / "dist" / f"SmoothUITools-{version}-test.zip")
-    elif args.out is None:
-        mirror(out_dir, INSTALL_DIR)
-    if install is not None:
-        mirror(out_dir, install)
+    elif args.out is None and not mirror(out_dir, INSTALL_DIR):
+        raise SystemExit(1)
+    # Each one, even after a failure: a running tool in one folder shouldn't keep the others old
+    failed = [folder for folder in installs if not mirror(out_dir, folder)]
+    if failed:
+        raise SystemExit(f"ERROR: not updated: {', '.join(map(str, failed))}")
 
 
 if __name__ == "__main__":
