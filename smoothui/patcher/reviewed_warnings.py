@@ -26,8 +26,8 @@ from typing import NamedTuple
 from ..common import fail, profile_key
 from ..log import SUBHEADING
 from ..mod_reviews import ANY
-from ..patcher.patcher_core import KeptFile, PatchedFile
-from .shared import REVIEWED_WARNINGS
+from ..paths import REVIEWED_WARNINGS
+from .patcher_core import KeptFile, PatchedFile
 
 log = logging.getLogger(__name__)
 

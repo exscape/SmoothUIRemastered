@@ -11,17 +11,17 @@ import logging
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from ..build.release import (
+from ..common import fail, profile_key
+from ..files import make_dirs
+from ..log import HEADING
+from ..patcher.patcher_core import RuleIssues, print_file_result
+from ..patcher.release_patch import (
     ReleasePatch,
     patch_as_release,
     profile_from_manifest,
     with_unlisted_files,
 )
-from ..build.reviewed_warnings import WarningSummary
-from ..build.shared import print_file_result
-from ..common import fail, profile_key
-from ..files import make_dirs
-from ..patcher.patcher_core import RuleIssues
+from ..patcher.reviewed_warnings import WarningSummary
 from ..paths import DATA_DIR
 from ..requires import OPTIONAL_FIXES
 from ..witcher3.bundle import BundleError, read_entry
@@ -30,10 +30,15 @@ from .game import MODS_SETTINGS_BACKUP
 from .package import Written, record_path, write_package
 from .policy import AsIs, PackageFile, decide
 from .scan import PACKAGE_FOLDER, Scan, entry_needed, is_package_folder, scan
-from .screens import file_name, screen_label
+from .screens import by_group, file_name, screen_label
 from .status import FileStatus, Level
 
 log = logging.getLogger(__name__)
+
+LEVELS = {Level.OK: logging.INFO, Level.WARNING: logging.WARNING, Level.ERROR: logging.ERROR}
+# After the screens, if some can't be merged (see policy.PackageFile.to_report)
+REPORT = ("Please report the screens that can't be merged (Write a bug report... in the merger's window), with each "
+          "mod's version. They can then be checked, and either merged, or marked as not working with Smooth UI.")
 
 
 def patch_winners(result: Scan, *, pool=None, on_file=print_file_result) -> ReleasePatch:
@@ -251,3 +256,47 @@ def merge_report(result: BuildResult, started: str) -> dict:
                               "report": file.result.report.data if file.result else None}
                   for file in result.files},
     }
+
+
+def show_build(result):
+    """Log what build_package did"""
+    log.info("Installed Smooth UI Remastered", extra=HEADING)
+    log.info(result.scan.installed.message)
+    log.info("Screens", extra=HEADING)
+    for label, file in by_group(result.files, lambda file: (file.severity, file.explain(""))):
+        log.log(LEVELS[file.severity], file.explain(label))
+    if not result.files:
+        log.info("No other mod changes a screen Smooth UI patches")
+    if any(file.to_report for file in result.files):
+        log.info(REPORT)
+    show_problems(result.problems)
+
+    log.info("Merged patches", extra=HEADING)
+    installation = result.installation
+    held = sum(file.status.included for file in result.files)
+    as_is = installation.written.as_is
+    if not installation.written.empty:
+        log.info(f"Wrote {installation.package_dir} ({held} screen(s)" + (f", and {as_is} mods' copies as they are)" if as_is else ")"))
+    elif installation.written.removed:
+        log.info(f"Nothing to merge, so there are no merged patches ({installation.package_dir} removed, if it was "
+                 "there); mods.settings left as it is")
+    else:
+        log.warning(f"Nothing to merge, but {installation.package_dir} holds files the merger didn't write, so it "
+                    "stays")
+    for name in installation.written.unknown_files:
+        log.warning(f"{name} in the merged patches' folder wasn't written by the merger: remove it")
+    if installation.entry_changed is not None:
+        log.info(f"mods.settings: {'entry written' if installation.entry_changed else 'entry already as needed'}")
+    for problem in result.check_problems:
+        log.error(problem)
+    for note in result.notes:
+        log.info(note)
+
+
+def show_problems(problems, notes=()):
+    """Log the scan's problems (see scan.Problem), then notes (warnings that aren't problems)"""
+    log.info("Problems", extra=HEADING)
+    for message in [problem.message for problem in problems] + list(notes):
+        log.warning(message)
+    if not problems and not notes:
+        log.info("None")

@@ -1846,10 +1846,8 @@ class MergerWindow:
         for the next merge, unless the game starts now (play, the build is clean, and no critical update is
         known; one found just after this keeps the old workers, which still work)."""
         # Imported here: the patcher takes a while to import, and only a build needs it
-        from ..build.shared import print_file_result
-        from ..patcher.patcher_core import FailedFile
-        from .builder import build_package, merge_report
-        from .cli import show_build
+        from ..patcher.patcher_core import FailedFile, print_file_result
+        from .builder import build_package, merge_report, show_build
 
         def on_file(result, **kwargs):
             print_file_result(result, **kwargs)    # the log, as without on_file

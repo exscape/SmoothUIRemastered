@@ -9,7 +9,7 @@ include/exclude/fix lines are added to them. Recorded settings can't be removed.
 
 Override files may also mark patcher warnings that the other mod introduces as checked by hand, with
 "reviewed: <kind> <Class.method> @<hash>" lines under "*", as the build prints them (see
-smoothui/build/reviewed_warnings.py). They can't have groups."""
+smoothui/patcher/reviewed_warnings.py). They can't have groups."""
 
 from __future__ import annotations
 
@@ -23,13 +23,13 @@ from ..common import fail, profile_key
 from ..manifests import GameCopy
 from ..patcher.fixes import check_fix_name
 from ..patcher.patcher_core import PatchSettings
+from ..patcher.reviewed_warnings import check_review
 from ..patcher.swf_patcher import (
     SpeedRule,
     SpriteRef,
     parse_speed,
     parse_sprite_pattern,
 )
-from .reviewed_warnings import check_review
 from .shared import DEFAULT_PROFILE
 
 log = logging.getLogger(__name__)

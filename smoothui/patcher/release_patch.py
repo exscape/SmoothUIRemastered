@@ -1,5 +1,5 @@
 """Patching other mods' files as a Smooth UI release patched the game's: with the settings its manifest
-records for each file (see shared.py's write_manifest).
+records for each file (see build/shared.py's write_manifest).
 
 Used by the compat build (build-compat.py) and the merger's package builder, to
 build ONE compat patch, and a full compat package for all conflicts, respectively.
@@ -13,45 +13,32 @@ from functools import partial
 from ..common import fail, profile_key
 from ..manifests import ReleaseManifest, Report
 from ..mod_reviews import ModReviews
-from ..patcher import patcher_core
-from ..patcher.fixes import check_fix_name
-from ..patcher.patcher_core import (
+from ..requires import fix_requirement, setting_requirement
+from . import patcher_core
+from .fixes import check_fix_name
+from .patcher_core import (
     FailedFile,
     KeptFile,
     PatchedFile,
     PatchSettings,
     RuleIssues,
+    print_file_result,
 )
-from ..patcher.swf_patcher import (
+from .reviewed_warnings import WarningReview, WarningSummary, review_of
+from .swf_patcher import (
     SpeedRule,
     SpriteRef,
     format_speed,
     parse_speed,
     parse_sprite_pattern,
 )
-from ..requires import fix_requirement, setting_requirement
-from .reviewed_warnings import WarningReview, WarningSummary, review_of
-from .shared import build_version, load_manifest, print_file_result
 
 log = logging.getLogger(__name__)
 
 
-def load_release_manifest(smooth_version, fps) -> ReleaseManifest:
-    """The manifest of one build of a Smooth UI release (smooth_version without a frame rate); fails
-    unless it is one compat patches can be built from"""
-    version = build_version(smooth_version, fps)
-    manifest = load_manifest(version)
-    too_old = (f"Smooth UI Remastered {smooth_version} is from before the 60 and 120 fps builds, which this "
-               "patcher can't reproduce. Compat patches can be built for v0.3 and later releases")
-    if manifest is None:
-        fail(too_old if load_manifest(smooth_version) else f"no manifest exists for Smooth UI Remastered {version}")
-    if manifest.fps is None:
-        fail(too_old)
-    return manifest
-
 def profile_from_manifest(manifest: ReleaseManifest):
-    """The settings each file was patched with in a Smooth UI release, from its manifest (see
-    load_release_manifest): a profile ({profile key: PatchSettings}), so compat patches match the release."""
+    """The settings each file was patched with in a Smooth UI release, from its manifest: a
+    profile ({profile key: PatchSettings}), so compat patches match the release."""
     profile = {}
     for key, record in manifest.files.items():
         report = record.report
@@ -153,7 +140,7 @@ def patch_as_release(inputs, profile, manifest: ReleaseManifest, *, reviewed=(),
     the mod each file comes from (see mod_reviews.py), whose leave-out lines give known_broken. Settings
     that the release's reports say matched something, but no longer do, are warnings in rule_issues (see
     patcher_core.find_rule_issues; shared_settings are a profile's "*" block). on_file is as for
-    patch_files, and also gets is_reviewed (see shared.print_file_result).
+    patch_files, and also gets is_reviewed (see patcher_core.print_file_result).
 
     speed_as_soft: speed rules that weren't followed or no longer match are not errors or warnings, but
     rule_issues.soft (see patcher_core.find_rule_issues), and each is logged as a warning as soon as its file

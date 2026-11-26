@@ -36,6 +36,7 @@ from .swf import (
     valid_versions,
 )
 from .swf_patcher import (
+    format_fix,
     format_unmet_rule,
     report_settings,
     rescale_body,
@@ -109,6 +110,43 @@ class FailedFile:
     error: str              # the message
 
 PatchResult = PatchedFile | KeptFile | FailedFile
+
+def print_file_result(result: PatchResult, *, is_reviewed=None):
+    """on_file callback for patch_files: the result, and anything to check by hand.
+    Bind is_reviewed(rel, warning) (see reviewed_warnings.py) to hide warnings already checked."""
+    rel = result.path
+    if isinstance(result, FailedFile):
+        log.error(f"{rel}: {result.error}")
+        return
+    report = result.report
+    why_kept = ("not retimed (retime: false)" if not report.retime
+                else f"already at or above the target {report.target_fps:g} fps")
+    if isinstance(result, KeptFile):
+        log.info(f"KEEP {rel}: {report.old_fps:g} fps, {why_kept}")
+        _print_fixes(report)
+        return
+
+    if report.new_fps is None:
+        log.info(f"{rel}: {report.old_fps:g} fps, {why_kept}; fixed only")
+    else:
+        log.info(f"{rel}: {report.old_fps:g} -> {report.new_fps:g} fps", extra=DETAIL)
+    _print_fixes(report)
+    if report.unmet_rules:
+        log.error(f"  {len(report.unmet_rules)} explicit rule(s) not followed (listed at the end)")
+    warnings = [warning for warning in report.warnings
+                if not (is_reviewed and is_reviewed(rel, warning))]
+    if warnings:
+        log.warning(f"  {len(warnings)} unreviewed warning(s):"
+                    + "".join(f"\n    [{warning['key']}] {warning['message']}" for warning in warnings))
+
+def _print_fixes(report):
+    """The fixes' results; those that changed nothing are listed again at the end, as rule issues"""
+    for fix in report.fixes:
+        if fix.outcome is FixOutcome.APPLIED:
+            log.info(f"  {format_fix(fix)}", extra=DETAIL)
+        else:
+            log.error(f"  {format_fix(fix)}")
+
 
 def patch_files(inputs, profile, *, on_file=None,
                 pool=None) -> tuple[list[PatchedFile], list[KeptFile], list[FailedFile]]:

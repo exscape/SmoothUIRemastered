@@ -18,21 +18,15 @@ from ..log import HEADING, SUBHEADING
 from ..paths import DATA_DIR
 from ..witcher3.user_files import mods_settings_path
 from . import updates
-from .builder import build_package
+from .builder import build_package, show_build, show_problems
 from .game import FPS_RANGES, check_active_setup, load_settings, scan_options
 from .installed import is_smoothui_folder
 from .load_order import Group
 from .scan import is_package_folder
 from .screens import by_group
 from .state import State, check
-from .status import Level
 
 log = logging.getLogger(__name__)
-
-LEVELS = {Level.OK: logging.INFO, Level.WARNING: logging.WARNING, Level.ERROR: logging.ERROR}
-# After the screens, if some can't be merged (see policy.PackageFile.to_report)
-REPORT = ("Please report the screens that can't be merged (Write a bug report... in the merger's window), with each "
-          "mod's version. They can then be checked, and either merged, or marked as not working with Smooth UI.")
 
 
 def parse_args():
@@ -128,7 +122,7 @@ def show_scan(game_path, mods_settings, args):
     to_build = len(found.needs_build)
     log.info(f"\nMerging is needed: it would change {to_build} screen(s)" if to_build else "\nNo merge is needed")
 
-    _show_problems(result.problems, [f"{folder} is a Smooth UI compat patch: the merged patches replace it for every "
+    show_problems(result.problems, [f"{folder} is a Smooth UI compat patch: the merged patches replace it for every "
                                      "screen they hold" for folder in result.compat_patches])
     _show_verdict(found, elapsed)
 
@@ -185,50 +179,6 @@ def _scan_options(args):
                      f"not {rate}")
             options[name] = rate
     return options
-
-
-def show_build(result):
-    """Log what build_package did"""
-    log.info("Installed Smooth UI Remastered", extra=HEADING)
-    log.info(result.scan.installed.message)
-    log.info("Screens", extra=HEADING)
-    for label, file in by_group(result.files, lambda file: (file.severity, file.explain(""))):
-        log.log(LEVELS[file.severity], file.explain(label))
-    if not result.files:
-        log.info("No other mod changes a screen Smooth UI patches")
-    if any(file.to_report for file in result.files):
-        log.info(REPORT)
-    _show_problems(result.problems)
-
-    log.info("Merged patches", extra=HEADING)
-    installation = result.installation
-    held = sum(file.status.included for file in result.files)
-    as_is = installation.written.as_is
-    if not installation.written.empty:
-        log.info(f"Wrote {installation.package_dir} ({held} screen(s)" + (f", and {as_is} mods' copies as they are)" if as_is else ")"))
-    elif installation.written.removed:
-        log.info(f"Nothing to merge, so there are no merged patches ({installation.package_dir} removed, if it was "
-                 "there); mods.settings left as it is")
-    else:
-        log.warning(f"Nothing to merge, but {installation.package_dir} holds files the merger didn't write, so it "
-                    "stays")
-    for name in installation.written.unknown_files:
-        log.warning(f"{name} in the merged patches' folder wasn't written by the merger: remove it")
-    if installation.entry_changed is not None:
-        log.info(f"mods.settings: {'entry written' if installation.entry_changed else 'entry already as needed'}")
-    for problem in result.check_problems:
-        log.error(problem)
-    for note in result.notes:
-        log.info(note)
-
-
-def _show_problems(problems, notes=()):
-    """Log the scan's problems (see scan.Problem), then notes (warnings that aren't problems)"""
-    log.info("Problems", extra=HEADING)
-    for message in [problem.message for problem in problems] + list(notes):
-        log.warning(message)
-    if not problems and not notes:
-        log.info("None")
 
 
 def _entry(mod):

@@ -7,7 +7,7 @@ and manifests/compat/ for the compat patches), without building anything:
 --check-game-files [DIR]    Check whether the game files (for a new game version) make the mod out-of-date or not, and if so, which files
 
 The checks use the latest manifest at each frame rate (dev builds included), or the release --against
-names; see compat_status.py and game_files.py. The diff is manifest_diff.py's.
+names; see compat_status.py and game_file_check.py. The diff is manifest_diff.py's.
 Exit status: 0, or 1 if a check found something outdated, or 2 for an invalid command line.
 """
 
@@ -20,7 +20,7 @@ from ..common import normalize_version
 from ..log import HEADING
 from ..manifests import ReleaseManifest
 from .compat_status import newest_compat_patches, print_compat_status
-from .game_files import game_file_report
+from .game_file_check import game_file_report
 from .manifest_diff import print_manifest_diff
 from .shared import (
     COMPAT_MANIFEST_DIR,

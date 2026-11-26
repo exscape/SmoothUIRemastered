@@ -26,14 +26,14 @@ from ..common import fail, normalize_version, profile_key, timestamp
 from ..log import HEADING, set_verbose
 from ..manifests import ReleaseManifest
 from ..patcher import dev_mode
+from ..patcher.release_patch import patch_as_release, profile_from_manifest
+from ..patcher.reviewed_warnings import print_warning_summary
 from ..paths import shown_path
 from ..witcher3 import mod_bundles
 from ..witcher3.mod_bundles import list_bundles
 from ..witcher3.source_file import SourceFile
 from .compat_status import newest_compat_patches
 from .profile import apply_overrides
-from .release import load_release_manifest, patch_as_release, profile_from_manifest
-from .reviewed_warnings import print_warning_summary
 from .shared import (
     REPO_ROOT,
     build_version,
@@ -45,6 +45,7 @@ from .shared import (
     is_dev_version,
     known_version_key,
     load_config,
+    load_manifest,
     pack_content,
     patcher_commit,
     release_manifest_paths,
@@ -56,6 +57,20 @@ from .shared import (
 )
 
 log = logging.getLogger(__name__)
+
+
+def load_release_manifest(smooth_version, fps) -> ReleaseManifest:
+    """The manifest of one build of a Smooth UI release (smooth_version without a frame rate); fails
+    unless it is one compat patches can be built from"""
+    version = build_version(smooth_version, fps)
+    manifest = load_manifest(version)
+    too_old = (f"Smooth UI Remastered {smooth_version} is from before the 60 and 120 fps builds, which this "
+               "patcher can't reproduce. Compat patches can be built for v0.3 and later releases")
+    if manifest is None:
+        fail(too_old if load_manifest(smooth_version) else f"no manifest exists for Smooth UI Remastered {version}")
+    if manifest.fps is None:
+        fail(too_old)
+    return manifest
 
 
 # rarfile looks for an external unrar in PATH and in the current directory. When neither has it,

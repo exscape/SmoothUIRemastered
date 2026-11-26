@@ -1,6 +1,6 @@
 """What a Smooth UI release requires of the merger, so that it can patch other mods' files as the release
 patched the game's: its manifest's "requires" lists them (see manifests.ReleaseManifest.requires), e.g.
-"fix:hub-tab-hover-fix" or "setting:speed". The build fills it in (see build/release.py's release_requires).
+"fix:hub-tab-hover-fix" or "setting:speed". The build fills it in (see patcher/release_patch.py's release_requires).
 
 A merger refuses a release that requires something it doesn't know (from a release built with newer
 code: the merger must be updated), or something RETIRED (a fix since removed: Smooth UI must be updated).

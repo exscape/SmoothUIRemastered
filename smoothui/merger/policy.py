@@ -32,11 +32,11 @@ from dataclasses import dataclass, field, replace
 from enum import Enum
 from typing import NamedTuple
 
-from ..build.release import ReleasePatch
 from ..common import fail
 from ..manifests import FixOutcome
 from ..patcher.fixes import get_fix
 from ..patcher.patcher_core import FailedFile, KeptFile, PatchedFile
+from ..patcher.release_patch import ReleasePatch
 from ..witcher3.source_file import SourceFile
 from .scan import Scan
 from .screens import file_name, join_names, screen_label

@@ -16,7 +16,7 @@ properties a move sets) or removed. The pattern leaves out what a change sets, a
 renumbers them, and a mod's new art changes them).
 
 What the game's files hold comes from DATA_FILE, which build-main.py writes from the uncooked game files (see
-build/game_timings.py), so the merger needs no game files for it.
+build/update_timings.py), so the merger needs no game files for it.
 """
 
 from __future__ import annotations

@@ -1,5 +1,5 @@
 """Reviews of patcher warnings in other mods' code, for the merger: warnings checked by hand and found
-harmless (see build/reviewed_warnings.py for reviews in general).
+harmless (see patcher/reviewed_warnings.py for reviews in general).
 
 The game's own code is reviewed in config/reviewed_warnings.txt, and each release's manifest records the
 warnings each of its files had, so the merger hides those where a mod's copy has the same code. Warnings in

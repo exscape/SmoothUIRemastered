@@ -19,7 +19,6 @@ from ..manifests import (  # noqa: F401 (re-exported for the build tools)
     RELEASE_FPS,
     SUFFIXES,
     VERSION,
-    FixOutcome,
     build_fps,
     build_version,
     is_dev_version,
@@ -34,15 +33,13 @@ from ..manifests import (  # noqa: F401 (re-exported for the build tools)
     split_build_version,
     version_key,
 )
-from ..patcher.patcher_core import FailedFile, KeptFile, PatchedFile, PatchResult
-from ..patcher.swf_patcher import format_fix
+from ..patcher.patcher_core import PatchedFile
 from ..paths import MANIFEST_DIR, REPO_ROOT
 from ..witcher3.mod_bundles import pack_entries
 
 log = logging.getLogger(__name__)
 
 DEFAULT_PROFILE = REPO_ROOT / "config" / "profile_default.txt"
-REVIEWED_WARNINGS = REPO_ROOT / "config" / "reviewed_warnings.txt"
 # Manifests of the compat patches built with build-compat.py (see compat.py's write_patch_manifest)
 COMPAT_MANIFEST_DIR = MANIFEST_DIR / "compat"
 # Files the main mod ships as they are (scripts, the settings menu), laid out as in its zip:
@@ -128,42 +125,6 @@ def validate_config(config, path):
 def config_paths(config):
     """The config's paths, converted to Path objects usable by this Python"""
     return {k: to_native(v) for k, v in config["paths"].items()}
-
-def print_file_result(result: PatchResult, *, is_reviewed=None):
-    """on_file callback for patcher_core.patch_files: the result, and anything to check by hand.
-    Bind is_reviewed(rel, warning) (see reviewed_warnings.py) to hide warnings already checked."""
-    rel = result.path
-    if isinstance(result, FailedFile):
-        log.error(f"{rel}: {result.error}")
-        return
-    report = result.report
-    why_kept = ("not retimed (retime: false)" if not report.retime
-                else f"already at or above the target {report.target_fps:g} fps")
-    if isinstance(result, KeptFile):
-        log.info(f"KEEP {rel}: {report.old_fps:g} fps, {why_kept}")
-        _print_fixes(report)
-        return
-
-    if report.new_fps is None:
-        log.info(f"{rel}: {report.old_fps:g} fps, {why_kept}; fixed only")
-    else:
-        log.info(f"{rel}: {report.old_fps:g} -> {report.new_fps:g} fps", extra=DETAIL)
-    _print_fixes(report)
-    if report.unmet_rules:
-        log.error(f"  {len(report.unmet_rules)} explicit rule(s) not followed (listed at the end)")
-    warnings = [warning for warning in report.warnings
-                if not (is_reviewed and is_reviewed(rel, warning))]
-    if warnings:
-        log.warning(f"  {len(warnings)} unreviewed warning(s):"
-                    + "".join(f"\n    [{warning['key']}] {warning['message']}" for warning in warnings))
-
-def _print_fixes(report):
-    """The fixes' results; those that changed nothing are listed again at the end, as rule issues"""
-    for fix in report.fixes:
-        if fix.outcome is FixOutcome.APPLIED:
-            log.info(f"  {format_fix(fix)}", extra=DETAIL)
-        else:
-            log.error(f"  {format_fix(fix)}")
 
 def print_rule_issues(issues):
     """Print patcher_core.RuleIssues. The build still finishes, so these must be impossible to miss."""

@@ -15,21 +15,21 @@ from ..common import fail, profile_key, timestamp
 from ..log import HEADING, set_verbose
 from ..manifests import GameCopy, load_manifest
 from ..patcher import dev_mode, patcher_core
-from ..paths import shown_path
-from ..requires import setting_requirement
-from ..witcher3.source_file import GAME_FILES, SourceFile
-from .compat_status import print_compat_status
-from .game_files import game_file_report
-from .game_timings import update_game_timings
-from .manifest_diff import print_changes_since_previous
-from .profile import load_profile
-from .release import group_record, release_requires
-from .reviewed_warnings import (
+from ..patcher.patcher_core import print_file_result
+from ..patcher.release_patch import group_record, release_requires
+from ..patcher.reviewed_warnings import (
     WarningReview,
     accept_warnings,
     load_reviewed,
     print_warning_summary,
 )
+from ..paths import shown_path
+from ..requires import setting_requirement
+from ..witcher3.source_file import GAME_FILES, SourceFile
+from .compat_status import print_compat_status
+from .game_file_check import game_file_report
+from .manifest_diff import print_changes_since_previous
+from .profile import load_profile
 from .shared import (
     REPO_ROOT,
     add_mod_files,
@@ -43,13 +43,13 @@ from .shared import (
     manifest_path,
     pack_content,
     patcher_commit,
-    print_file_result,
     write_build_record,
     write_manifest,
     write_patched_files,
     zip_tree,
 )
 from .strings import build_strings, check_tool
+from .update_timings import update_game_timings
 
 log = logging.getLogger(__name__)
 
@@ -165,7 +165,7 @@ def main():
     if not paths['uncooked_files'].is_dir():
         fail(f"not a directory: {paths['uncooked_files']}")
 
-    # What the patcher needs to know of all the game's files, to patch other mods' copies (see game_timings.py)
+    # What the patcher needs to know of all the game's files, to patch other mods' copies (see update_timings.py)
     log.info("Game frame rates and timings", extra=HEADING)
     update_game_timings(paths['uncooked_files'], dry_run=args.dry_run)
 

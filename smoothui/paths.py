@@ -20,6 +20,9 @@ APP_DIR = Path(sys.executable).resolve().parent if FROZEN else Path(__file__).re
 # has no repo, so these don't exist there.
 REPO_ROOT = APP_DIR
 
+# The reviews of patcher warnings in the game's code (see patcher/reviewed_warnings.py)
+REVIEWED_WARNINGS = REPO_ROOT / "config" / "reviewed_warnings.txt"
+
 # Release manifests: shipped with the tool; written by build-main.py --make-release
 MANIFEST_DIR = APP_DIR / "manifests"
 

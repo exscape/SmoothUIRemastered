@@ -306,7 +306,7 @@ class ReleaseManifest:
 
     @property
     def groups(self) -> dict[str, dict]:
-        """{group: the settings of its files} (see build/release.py's group_record)"""
+        """{group: the settings of its files} (see patcher/release_patch.py's group_record)"""
         return self.data.get("groups", {})
 
     @property
