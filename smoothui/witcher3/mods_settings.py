@@ -13,7 +13,9 @@ other keys such as Vortex's VK). Leading spaces and control characters in a valu
 A section may appear more than once: the first value of each key counts, over all the sections spelled the
 same, in file order (the game merges them). Of sections whose names differ only in case, the one whose name
 sorts first (capitals before lowercase letters) counts; if a later one sets a key it doesn't, it isn't known
-which one counts, so that is an error.
+which one counts, so that is an error. (Game 5.02, when a mod's scripts fail to compile, adds a section
+named after the mod's folder in lowercase, with Enabled=false. Beside the mod's own section with capitals,
+it doesn't count: see ModSettings.disabled_by_game.)
 
 A file that can't be read for certain (bad syntax, an encoding other than UTF-8 or UTF-16 with a BOM) is an
 error, never a guess.
@@ -46,6 +48,9 @@ class ModSettings(NamedTuple):
     """A mod's section in mods.settings"""
     enabled: bool
     priority: int | None    # None if it has no valid Priority
+    # The name of the section that counts, if another one, spelled in lowercase, would disable the mod but
+    # doesn't count: what game 5.02 writes when a mod's scripts fail to compile, beside a mod manager's section
+    disabled_by_game: str | None = None
 
 
 def read_mods_settings(path: Path) -> dict[str, ModSettings]:
@@ -72,9 +77,13 @@ def parse_mods_settings(data: bytes) -> dict[str, ModSettings]:
         if extra := set(merged[name]) - set(merged[first]):
             fail(f"can't read mods.settings: [{first}] and [{name}] are sections for the same mod, and "
                  f"[{name}] sets {', '.join(sorted(extra))}, which [{first}] doesn't; keep only one of them")
-    return {key: ModSettings(enabled=_means_enabled(merged[name].get(ENABLED)),
-                             priority=_priority(merged[name].get(PRIORITY)))
-            for key, name in counted.items()}
+    settings = {}
+    for key, name in counted.items():
+        enabled = _means_enabled(merged[name].get(ENABLED))
+        disabled_by_game = (enabled and name != key and key in merged and ENABLED in merged[key]
+                            and not _means_enabled(merged[key][ENABLED]))
+        settings[key] = ModSettings(enabled, _priority(merged[name].get(PRIORITY)), name if disabled_by_game else None)
+    return settings
 
 
 def _number(value: str) -> int | None:

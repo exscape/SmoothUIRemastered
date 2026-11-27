@@ -265,6 +265,8 @@ def scan(game_path: Path, mods_settings: Path, *, groups_off=frozenset(), screen
         result = files[key] = FileResult(key, shippers)
         others = [mod for mod in result.shippers if not is_own_folder(mod.folder)]
         result.undetermined = undetermined_for(others) if key not in off else []
+        # The game may or may not drop the mod that would win (see _disabled_by_game)
+        disabled = others[0] if others and key not in off and others[0].settings and others[0].settings.disabled_by_game else None
         loaded = result.loaded
         if loaded and COMPAT_PATCH.fullmatch(loaded.folder) and not others:
             # The merger replaces these compat patches, so one that the game still uses should go
@@ -276,6 +278,10 @@ def scan(game_path: Path, mods_settings: Path, *, groups_off=frozenset(), screen
             problems.append(Problem(ProblemKind.UNDETERMINED, f"the load order doesn't decide whose {screen_name(key)} the "
                                     f"game uses: {names} change it, and at least one of them has a mods.settings entry "
                                     "without a Priority. Give it one", file=key))
+        elif disabled is not None:
+            result.undetermined = [disabled]
+            if not any(problem.kind is ProblemKind.UNDETERMINED and problem.mod == disabled.folder for problem in problems):
+                problems.append(_disabled_by_game(disabled))
         elif key in off:
             pass
         elif others:
@@ -292,6 +298,20 @@ def scan(game_path: Path, mods_settings: Path, *, groups_off=frozenset(), screen
     return Scan(mods_dir, installed, order, files, problems, group_of=group_of, groups_off=frozenset(groups_off),
                 screens_off=off_now, off_copies=off_copies, reviews=reviews, target_fps=target_fps, hud_fps=hud_fps,
                 optional_fixes=frozenset(optional_fixes), from_game=from_game)
+
+
+def _disabled_by_game(mod: Mod) -> Problem:
+    """The problem for a mod that would win a file, whose own section keeps it enabled although the game
+    disabled it in a lowercase one (see ModSettings.disabled_by_game). If its scripts still fail, the game
+    drops it at each start; if they were fixed, it loads. So which copy the game uses is unknown."""
+    assert mod.settings is not None
+    lower = mod.folder.lower()
+    return Problem(ProblemKind.UNDETERMINED,
+                   f"The game attempted to disable {mod.folder} because its scripts failed to compile, but version 5.02 "
+                   f"incorrectly adds a duplicate section [{lower}] (lowercase) with Enabled=false, while still reading "
+                   f"the original [{mod.settings.disabled_by_game}] section, which keeps it enabled. Update/fix "
+                   f"{mod.folder} so that its scripts compile, then delete the lowercase [{lower}] section in "
+                   "mods.settings.", mod=mod.folder)
 
 
 def _screens_off(files, group_of, screens_off, reviews) -> dict[str, ScreenOff]:
