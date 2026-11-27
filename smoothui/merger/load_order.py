@@ -1,7 +1,7 @@
 """The order in which the game loads the mods in Mods\\: for a file that several mods ship, the first mod in
 the order wins. The rules, as Script Merger and the mod managers model them (checked in game):
 - Only folders whose names start with "mod" are loaded. Mod managers disable a mod by renaming its folder
-  (TW3MM and its forks put a ~ in front), or with Enabled=0 in its mods.settings section.
+  (TW3MM and its forks put a ~ in front), or with Enabled=0 in its mods.settings section (the game writes Enabled=false as of 5.02).
 - Mods with a mods.settings section come before mods without one, whatever their names.
 - Then a lower Priority comes first, if both mods have one; otherwise the names decide, lowercased and
   compared as UTF-16 code units.
