@@ -2,15 +2,14 @@
 
 * Support game version 5.02
   * Support new `mods.settings` format: the game now writes "Enabled=false" to mods.settings, whereas everybody (mod managers, Script Merger, Smooth UI Tools and so on) has been using 0 to mean disabled until now.
-  * Warn when the game incorrectly disables a mod by adding a duplicate section in `mods.settings`. Such mods won't be merged.
+  * Warn when the game incorrectly tries to disable a mod by adding a duplicate section in `mods.settings`. Such mods won't be merged (as we can't know whether it will load or not: it depends on whether its scripts have been fixed/updated); this will hopefully be changed in the next game update.
   * The game's panel/tab highlight behavior on mouseover (e.g. inventory, character, world map) changed in 5.02; the existing fix was updated to fix a new game issue (and still works with mods based on 5.01/5.01c files).
 * Improved: the merger now re-scans when the window is activated (when you switch to it), to avoid showing outdated information.
-* Improved: never show "... and 1 more file" in the list of HUD files merged, but show the extra file instead. The message is still used when 2+ mods are not shown.
+* Improved: never show "... and 1 other/and 1 more"; the one file is named instead. The message is still used when 2+ files are not shown.
 * Fixed: launching the game from Steam while the merger was already open made Steam think the game had exited immediately, so Steam features (e.g. Steam Input, Steam overlay, Steam Game Recording, game time counting) didn't work.
-   * Also, the merger now uses the launcher layout when activated this way (e.g. "Merge and play" rather than "Merge").
+  * The merger also uses the launcher layout (e.g. "Merge and play" rather than "Merge") in these cases, and starts the game through the launcher (keeping Steam features like Steam Input, Steam overlay etc. working).
 
 There is also some further behind-the-scenes work with code improvements/refactoring.
-The version number seems fitting as everything is essentially feature complete.
 
 # v0.9.9
 

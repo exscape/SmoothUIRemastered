@@ -51,6 +51,9 @@ If you have the game on Steam, I recommend starting the launcher from Steam's la
 1. Find SmoothUILauncher.exe, right-click it, and choose "Copy as path".
 2. Right-click the game in Steam > Properties. Paste the path under **Target**, and you're done.
 
+**Prefer starting the game from Steam:** if you open the merger yourself, its **Play** button starts the game outside Steam, so some Steam features (e.g. the Steam overlay, Game Recording, Steam Input) may won't work in that session.  
+This only applies when **you** manually start the merger: if a Steam launch starts it, everything works as expected.
+
 ## Setup: GOG Galaxy
 
 If you have the game on GOG Galaxy, I recommend setting up the launcher there, and starting the game from Galaxy:

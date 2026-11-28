@@ -4,7 +4,7 @@ This version incorporates the changes for game version 5.02, including 32:9 aspe
 
 Older versions are based on 5.01c files, and will not work properly. (For example, skill info popups on the character screens are broken until you update to v0.3.5.)
 
-Fixed: hovering a UI tab (e.g. inventory, character) prior to click any would un-highlight it, so that no tab was shows as active. (Game issue in 5.02.)
+Fixed: hovering over a UI tab (e.g. inventory, character) before clicking any would un-highlight it, so that no tab was shown as active. (Game issue in 5.02.)
 
 # v0.3.4
 
