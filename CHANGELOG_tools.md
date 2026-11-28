@@ -2,9 +2,9 @@
 
 * Fully support game version 5.02
   * Support new `mods.settings` format: the game now writes "Enabled=false" to mods.settings, whereas everybody (mod managers, Script Merger, Smooth UI Tools and so on) has been using 0 to mean disabled until now.
-  * Warn when the game incorrectly tries to disable a mod by adding a duplicate section in `mods.settings`. Such mods won't be merged (as we can't know whether it will load or not: it depends on whether its scripts have been fixed/updated); this will hopefully be changed in the next game update.
+  * Warn when the game incorrectly tries to disable a mod by adding a duplicate section in `mods.settings`. Such a mod won't be merged (as we can't know whether it will load or not: it depends on whether its scripts have been fixed/updated); this will hopefully be changed in the next game update.
   * The game's panel/tab highlight behavior on mouseover (e.g. inventory, character, world map) changed in 5.02; the existing fix was updated to fix a new game issue (and still works with mods based on 5.01/5.01c files).
-* Improved: `mods.settings` parsing is more closely aligned with the game's quirks. Warnings are shown when the game won't accept the file (e.g. comments prior to the first section, an empty section like []), and why.
+* Improved: `mods.settings` parsing is more closely aligned with the game's quirks. Files that the merger used to refuse now work (though it's unlikely anyone triggered such a rare case in practice), and a warning is shown when the game only reads part of the file (e.g. comments prior to the first section, an empty section like [] stops it from reading further).
 * Improved: the merger now re-scans when the window is activated (when you switch to it), to avoid showing outdated information.
 * Improved: never show "... and 1 other/and 1 more"; the one file is named instead. The message is still used when 2+ files are not shown.
 * Improved: the merger checks whether the game is running or not prior to merging, to prevent issues (e.g. access denied).

@@ -230,7 +230,6 @@ def is_game_folder(folder: Path) -> bool:
         return False
 
 
-
 def game_running(game: Path) -> bool:
     """Whether the game in this folder runs (either exe): it reads the Mods folder and mods.settings, so nothing
     may write them meanwhile. Also true when Windows won't tell a witcher3.exe's folder. Another folder's game

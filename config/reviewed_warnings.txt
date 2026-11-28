@@ -4,7 +4,7 @@
 # stops applying and the warning shows up again. A key can be listed several times, once per version of its code.
 # build-main --accept-warnings adds the current unreviewed ones; a note should be added explaining *why*
 # the warning can be safely hidden.
-# Only used by main builds; see smoothui/build/reviewed_warnings.py.
+# Only used by main builds; see smoothui/patcher/reviewed_warnings.py.
 
 # --- GwintTutorial calls nextFrame() on itself; its only clip (GwintTutorials) is a selector clip that is not stretched
 unresolved-frame-property GwintTutorial.continueTutorial @09df7152

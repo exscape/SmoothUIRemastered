@@ -94,7 +94,7 @@ Feel free to [contact me on Nexus Mods](https://www.nexusmods.com/profile/aeluwa
 | `version-tool.py` | Reads the manifests (`manifests/`): checks whether compat patches are up-to-date, and can also `--diff` two release manifests to show changes, or `--check-game-files` to see whether a game update changed files the mod patches. |
 | `assets/` | Various files: icons, strings, mod settings XML and so on. | 
 | `smoothui/common.py` | Various shared logic |
-| `smoothui/build/` | The build process: implements `build-main.py` (`main.py`), `build-compat.py` (`compat.py`) and `version-tool.py`, and reads profiles, override files and reviewed warnings (see `config/`) |
+| `smoothui/build/` | The build process: implements `build-main.py` (`main.py`), `build-compat.py` (`compat.py`) and `version-tool.py`, and reads profiles and override files (see `config/`) |
 | `smoothui/merger/` | Smooth UI Merger implementation (see `README_tools.md`) |
 | `smoothui/patcher/` | Binary patcher; creates new, higher frame rate `.redswf` files from a given list of files |
 | `smoothui/patcher/swf_patcher/` | Rescales a single SWF: retimes its animations for the new frame rate, and adjusts the ActionScript code that depends on frame numbers |

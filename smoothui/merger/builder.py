@@ -216,8 +216,9 @@ def build_package(game_path: Path, mods_settings: Path, *, force=(), out_dir: Pa
     """Scan, patch, decide (force: see policy.decide), install (out_dir and data_dir: see
     install) and check. scan_options go to scan.scan (for tests). Fails (SmoothUIError) if the installed
     Smooth UI build can't be used, the game runs (checked once patching is done, just before anything is
-    written), or the package or mods.settings can't be written; problems with files or mods are in the result. progress(done, total), if given, is called in this thread once the number
-    of files to patch is known, then as each file is done (after on_file)."""
+    written), or the package or mods.settings can't be written; problems with files or mods are in the
+    result. progress(done, total), if given, is called in this thread once the number of files to patch is
+    known, then as each file is done (after on_file)."""
     before = scan(game_path, mods_settings, **scan_options)
     total = sum(file.winner is not None for file in before.files.values())
     log.info(f"Merging {total} screen(s)...")
