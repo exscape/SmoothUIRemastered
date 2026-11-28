@@ -273,6 +273,7 @@ from .scan import PACKAGE_FOLDER, ScreenOff, is_package_folder, scan
 from .screens import screen_label
 from .shortcut import create_shortcut, desktop_folder
 from .state import (
+    Check,
     FileState,
     State,
     carried_force,
@@ -523,6 +524,7 @@ class MergerWindow:
         self.pool_started = False   # whether start_first_pool ran
         self.merged: BuildResult | None = None
         self.merge_error = None
+        self.kept_for: Check | None = None  # during a rescan: the check the merge's result stays for (see rescan)
         self.progress = None        # the merge's or the update's download (done, total), once known
         self.busy = None            # what runs in a thread: "scan", "build", "remove", "update"
         self.card: Card | None = None
@@ -1517,6 +1519,10 @@ class MergerWindow:
                 log.warning(problem.message)
             for tone, line in group_log_lines(self.found.states):
                 log.log(logging.WARNING if tone in (Tone.ERROR, Tone.WARNING) else logging.INFO, line)
+        kept_for, self.kept_for = self.kept_for, None
+        if kept_for is not None and not (self.found is not None and self.found.states == kept_for.states
+                                         and self.found.scan.installed == kept_for.scan.installed):
+            self.merged = self.merge_error = None
         self.merges_now = {}
         self.keep_changes()
         self.try_merging()
@@ -1578,19 +1584,22 @@ class MergerWindow:
 
     def app_state_changed(self, state):
         """The user switched back to the window (or a second merger, as the launcher starts, brought it to the
-        front): the mods may have changed meanwhile, so scan again, without the last merge's result (its card
-        would hide what changed). Not while something runs (a merge ends with a scan anyway), nor before the
-        first scan has ended."""
+        front): the mods may have changed meanwhile, so scan again. Not while something runs (a merge ends with
+        a scan anyway), nor before the first scan has ended."""
         if (state == Qt.ApplicationState.ApplicationActive and not self.busy
                 and (self.found is not None or self.scan_error is not None)):
             self.rescan()
 
     def rescan(self, keep_result=False):
-        """Scan again; the last merge's result stays only with keep_result (right after that merge)"""
+        """Scan again. The last merge's result stays with keep_result (the scan right after that merge), else only
+        if this scan finds what the one before it did (see scanned): otherwise its card would hide what changed"""
         if not keep_result:
-            self.merged = self.merge_error = None
+            if self.found is None:
+                self.merged = self.merge_error = None
+            self.kept_for = self.found
         assert self.game is not None    # it scanned before
         start_scan(self.game, self.calls, scan_options(self.settings))
+        self.set_busy("scan")   # now, not once "scanning" arrives: an activation meanwhile must not scan again
 
     def play(self):
         """Play, outside stale mode: check again first, as the launcher does right before it starts the game
@@ -1664,6 +1673,7 @@ class MergerWindow:
                     self.downloaded_meanwhile = True
                 else:
                     log.info("Scanning again, with the downloaded files")
+                    self.merged = self.merge_error = None   # (they may change what it would do)
                     self.rescan()
         self.refresh()
 
