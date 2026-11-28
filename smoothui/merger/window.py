@@ -523,6 +523,7 @@ class MergerWindow:
         self.merged: BuildResult | None = None
         self.merge_error = None
         self.kept_for: Check | None = None  # during a rescan: the check the merge's result stays for (see rescan)
+        self.suppress_rescan = False    # the next activation doesn't scan again (see app_state_changed)
         self.progress = None        # the merge's or the update's download (done, total), once known
         self.busy = None            # what runs in a thread: "scan", "build", "remove", "update"
         self.card: Card | None = None
@@ -1582,11 +1583,28 @@ class MergerWindow:
 
     def app_state_changed(self, state):
         """The user switched back to the window (or a second merger, as the launcher starts, brought it to the
-        front): the mods may have changed meanwhile, so scan again. Not while something runs (a merge ends with
-        a scan anyway), nor before the first scan has ended."""
-        if (state == Qt.ApplicationState.ApplicationActive and not self.busy
-                and (self.found is not None or self.scan_error is not None)):
+        front): the mods may have changed meanwhile, so scan again (see rescan_if_idle). Not when a native
+        window of ours (the folder picker) just gave the focus back: suppress_rescan, set when it opened."""
+        if state != Qt.ApplicationState.ApplicationActive:
+            return
+        if self.suppress_rescan:
+            self.suppress_rescan = False
+            return
+        self.after_dialogs(self.rescan_if_idle)
+
+    def rescan_if_idle(self):
+        """Scan again, unless something runs (a merge ends with a scan anyway) or the first scan hasn't ended"""
+        if not self.busy and (self.found is not None or self.scan_error is not None):
             self.rescan()
+
+    def after_dialogs(self, call):
+        """call() now, or once the dialog open now has closed and its answer was acted on (that may start a
+        merge, which a scan must not run beside; call() then sees it in busy)"""
+        if not isinstance(dialog := QApplication.activeModalWidget(), QDialog):   # (every modal one is)
+            call()
+        else:   # finished comes before exec() returns: the code after it runs before the timer
+            dialog.finished.connect(lambda: QTimer.singleShot(0, lambda: self.after_dialogs(call)),
+                                    Qt.ConnectionType.SingleShotConnection)
 
     def rescan(self, keep_result=False):
         """Scan again. The last merge's result stays with keep_result (the scan right after that merge), else only
@@ -1658,7 +1676,7 @@ class MergerWindow:
         """The update check's result (updates.Found; None if it failed or was skipped, which shows nothing).
         New manifests (or corrected ones) may change what is known about the installed Smooth UI, and new reviews
         of mods' code may let screens that were left out be merged: then it scans again, without the last
-        merge's result (at once, or once what runs now ends: a merge may not have used them)."""
+        merge's result (see scan_downloaded; once an open dialog has closed, see after_dialogs)."""
         looking, self.update_search = self.update_search == LOOKING, None
         if found is not None:
             self.update = found.update
@@ -1666,14 +1684,20 @@ class MergerWindow:
             if looking and found.update is None:
                 self.update_search = NOTHING_FOUND
             if found.downloaded and self.found is not None:
-                if self.busy:
-                    log.info("Files were downloaded: scanning again with them once this is done")
-                    self.downloaded_meanwhile = True
-                else:
-                    log.info("Scanning again, with the downloaded files")
-                    self.merged = self.merge_error = None   # (they may change what it would do)
-                    self.rescan()
+                self.after_dialogs(self.scan_downloaded)
         self.refresh()
+
+    def scan_downloaded(self):
+        """Scan again with the files the update check downloaded, at once or once what runs now ends (a merge
+        may not have used them)"""
+        if self.busy:
+            log.info("Files were downloaded: scanning again with them once this is done")
+            self.downloaded_meanwhile = True
+        else:
+            log.info("Scanning again, with the downloaded files")
+            self.merged = self.merge_error = None   # (they may change what it would do)
+            self.rescan()
+            self.refresh()
 
     def save_check_time(self):
         """Keep the time of the update check just made, and what it found, in the settings (see updates.RECENT)"""
@@ -2231,7 +2255,10 @@ class GameChooser:
         self.message.setVisible(bool(text))
 
     def ask(self):
-        """Choose another folder...: the game folder, or a folder inside it, is offered and selected"""
+        """Choose another folder...: the game folder, or a folder inside it, is offered and selected. The picker
+        is Windows' own: Qt sees the app deactivate, and activate again once it closes, which mustn't scan."""
+        app_active = QGuiApplication.applicationState() == Qt.ApplicationState.ApplicationActive
+        self.window.suppress_rescan = app_active     # (else no activation follows to clear it)
         chosen = ask_folder(self.window.root, CHOOSE_FOLDER_TITLE, str(self.selected() or ""))
         if not chosen:
             return
