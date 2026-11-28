@@ -27,8 +27,8 @@ front, the card offers Merge and play, Play without merging (worded by what that
 Don't start the game, and a clean Merge and play exits at once (play). Only a button that says play starts the
 game: closing the window doesn't. A window open already switches to stale mode when the launcher waits for it
 (launcher.open_merger), and back once that launcher is gone. Every Play exits for the launcher that waits, or
-starts the game itself when none does (start_game). While a merge runs, closing takes a warning, as the package, which may be half
-written, is then deleted.
+starts the game itself when none does (start_game). While a merge runs, closing takes a warning, as the package,
+which may be half written, is then deleted.
 
 A row's buttons merge nothing: they mark a change (MergerWindow.changes), and the card's Merge applies them all
 in one merge. A merge that fails keeps them, for Merge again; closing the window forgets them.

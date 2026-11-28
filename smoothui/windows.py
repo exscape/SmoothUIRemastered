@@ -13,6 +13,7 @@ MB_ICONWARNING = 0x30
 MB_SETFOREGROUND = 0x10000
 
 PROCESS_PER_MONITOR_DPI_AWARE = 2
+ERROR_ACCESS_DENIED = 5
 ERROR_ALREADY_EXISTS = 183
 
 # The named mutexes this process holds (see only_instance): kept until it ends
@@ -63,7 +64,8 @@ def end_process(code: int):
 
 def only_instance(name: str) -> bool:
     """Whether no other process holds the named mutex name. This one holds it from now on, until it ends
-    (Windows then releases it, however it ends). True if Windows can't tell, and outside Windows."""
+    (Windows then releases it, however it ends). False also if this process may not open it (an elevated
+    process holds it); True if Windows can't tell, and outside Windows."""
     try:
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     except (AttributeError, OSError):
@@ -72,7 +74,7 @@ def only_instance(name: str) -> bool:
     kernel32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_bool, ctypes.c_wchar_p]
     handle = kernel32.CreateMutexW(None, False, name)
     if not handle:
-        return True
+        return ctypes.get_last_error() != ERROR_ACCESS_DENIED
     _mutexes.append(handle)
     return ctypes.get_last_error() != ERROR_ALREADY_EXISTS
 
@@ -96,7 +98,6 @@ def mutex_exists(name: str) -> bool:
     except (AttributeError, OSError):
         return False
     synchronize = 0x100000
-    access_denied = 5
     kernel32.OpenMutexW.restype = ctypes.c_void_p
     kernel32.OpenMutexW.argtypes = [ctypes.c_uint, ctypes.c_bool, ctypes.c_wchar_p]
     kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
@@ -104,7 +105,7 @@ def mutex_exists(name: str) -> bool:
     if handle:
         kernel32.CloseHandle(handle)
         return True
-    return ctypes.get_last_error() == access_denied
+    return ctypes.get_last_error() == ERROR_ACCESS_DENIED
 
 
 def find_window(title: str, class_prefix: str) -> int | None:

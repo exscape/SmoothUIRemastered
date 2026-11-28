@@ -305,14 +305,11 @@ def _disabled_by_game(mod: Mod) -> Problem:
     Enabled) although the game disabled it in a lowercase one (see ModSettings.disabled_by_game). If its scripts
     still fail, the game drops it at each start; if they were fixed, it loads. So which copy the game uses is
     unknown."""
-    assert mod.settings is not None
     lower = mod.folder.lower()
     return Problem(ProblemKind.UNDETERMINED,
-                   f"The game attempted to disable {mod.folder} because its scripts failed to compile, but version 5.02 "
-                   f"incorrectly adds a duplicate section [{lower}] (lowercase) with Enabled=false, while the original "
-                   f"[{mod.settings.disabled_by_game}] section may still keep it enabled. Update/fix "
-                   f"{mod.folder} so that its scripts compile, then delete the lowercase [{lower}] section in "
-                   "mods.settings.", mod=mod.folder)
+                   f"{mod.folder}'s scripts failed to compile, so game 5.02 disabled it in an extra [{lower}] section, and "
+                   f"whether the game loads it is unclear: fix or update {mod.folder}, then delete that section from "
+                   "mods.settings", mod=mod.folder)
 
 
 def _screens_off(files, group_of, screens_off, reviews) -> dict[str, ScreenOff]:
