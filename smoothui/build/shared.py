@@ -123,8 +123,8 @@ def validate_config(config, path):
         fail(f"missing in [paths] of {path}: {', '.join(missing)}")
 
 def config_paths(config):
-    """The config's paths, converted to Path objects usable by this Python"""
-    return {k: to_native(v) for k, v in config["paths"].items()}
+    """The config's paths, converted to Path objects usable by this Python; other values (a list) are left out"""
+    return {k: to_native(v) for k, v in config["paths"].items() if isinstance(v, str)}
 
 def print_rule_issues(issues):
     """Print patcher_core.RuleIssues. The build still finishes, so these must be impossible to miss."""

@@ -89,19 +89,22 @@ def release_mutexes():
 
 
 def mutex_exists(name: str) -> bool:
-    """Whether a process holds the named mutex name (see only_instance); False outside Windows"""
+    """Whether a process holds the named mutex name (see only_instance), also one that this process may not
+    open (an elevated process's); False outside Windows"""
     try:
-        kernel32 = ctypes.windll.kernel32
-    except AttributeError:
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    except (AttributeError, OSError):
         return False
     synchronize = 0x100000
+    access_denied = 5
     kernel32.OpenMutexW.restype = ctypes.c_void_p
     kernel32.OpenMutexW.argtypes = [ctypes.c_uint, ctypes.c_bool, ctypes.c_wchar_p]
     kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
     handle = kernel32.OpenMutexW(synchronize, False, name)
     if handle:
         kernel32.CloseHandle(handle)
-    return bool(handle)
+        return True
+    return ctypes.get_last_error() == access_denied
 
 
 def find_window(title: str, class_prefix: str) -> int | None:

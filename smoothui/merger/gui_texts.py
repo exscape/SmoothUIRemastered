@@ -770,7 +770,7 @@ def _group_message(members: list[FileState]) -> str:
 
 
 def _file_lines(files: list[FileState]) -> list[str]:
-    """A line per file, the worst first, but at most MAX_GROUP_FILES: then a line for how many more there are.
+    """A line per file, the worst first: MAX_GROUP_FILES of them, then a line for how many more there are.
 
     If there is exactly one more, show it instead of the "1 more" line: this means MAX_GROUP_FILES+1 can be shown
     in some cases, but only when it doesn't cost any extra space."""
@@ -779,7 +779,7 @@ def _file_lines(files: list[FileState]) -> list[str]:
     lines = [f"•  {file_name(file.path)}: {file.message}" for file in files[:shown_count]]
     more = len(files) - shown_count
     if more > 0:
-        assert(more > 1)
+        assert more > 1
         lines.append(f"•  {MORE_GROUP_FILES.format(count=more)}")
     return lines
 
@@ -912,9 +912,9 @@ def _screens(sentence, files) -> tuple[str, ...]:
 
 
 def _cut(names) -> str:
-    """The screen names, the first few and then how many more"""
+    """The screen names, the first few and then how many more; a single one more is named instead"""
     names = sorted(names)
-    shown = names[:MAX_RULE_SCREENS]
+    shown = names if len(names) == MAX_RULE_SCREENS + 1 else names[:MAX_RULE_SCREENS]
     more = len(names) - len(shown)
     return join_names(shown) if not more else f"{', '.join(shown)} and {more} more"
 

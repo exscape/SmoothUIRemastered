@@ -11,7 +11,8 @@
                       mirroring it into dist/SmoothUIMerger/
     --out DIR         build into DIR instead (inside build/), and leave it there
     --install         also mirror the build into the tools' folder in the game folder (config.toml's game_path, see
-                      INSTALL_FOLDER) and in each of tools_install_extra's, keeping their data/
+                      INSTALL_FOLDER) and in each of tools_install_extra's, keeping their data/; a folder that
+                      doesn't exist is skipped, with a warning at the end
     --force           build even if nothing the build uses has changed since the last build into build/dist/
                       (see fingerprint): without it, that build is reused, so --install after a build is quick
 
@@ -30,6 +31,7 @@ import filecmp
 import hashlib
 import importlib.metadata
 import json
+import logging
 import os
 import platform
 import re
@@ -43,6 +45,8 @@ import zipfile
 from fnmatch import fnmatch
 from pathlib import Path, PureWindowsPath
 from xml.etree import ElementTree
+
+log = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parent
 BUILD_DIR = ROOT / "build" / "dist" / "SmoothUIMerger"
@@ -346,7 +350,7 @@ def read_config():
 
 def install_dirs():
     """The tools' folders in the game folders (for --install), from [paths] game_path and tools_install_extra
-    (a list) in config.toml"""
+    (a list) in config.toml: (those that exist, those that don't)"""
     paths = read_config().get("paths", {})
     game = paths.get("game_path")
     if not isinstance(game, str):
@@ -355,10 +359,7 @@ def install_dirs():
     if not isinstance(extra, list) or not all(isinstance(p, str) for p in extra):
         raise SystemExit(f"ERROR: [paths] tools_install_extra in {CONFIG} must be a list of paths, not {extra!r}")
     folders = [Path(p) / INSTALL_FOLDER for p in [game, *extra]]
-    for folder in folders:
-        if not folder.is_dir():
-            raise SystemExit(f"ERROR: --install: no folder {folder}")
-    return folders
+    return [f for f in folders if f.is_dir()], [f for f in folders if not f.is_dir()]
 
 
 def mirror(built, target):
@@ -488,7 +489,10 @@ def main():
     if in_wsl():
         run_on_windows(args)
     check_python()
-    installs = install_dirs() if args.install else []     # before the build: it fails if one is missing
+    # Here, not at the top: it needs colorama, which WSL's python3 may lack
+    from smoothui.log import setup_console
+    setup_console()
+    installs, missing = install_dirs() if args.install else ([], [])    # before the build: a bad config fails
     out_dir = (args.out or BUILD_DIR).resolve()
     if not out_dir.is_relative_to(ROOT / "build") and not (ROOT / "build").is_symlink():
         raise SystemExit(f"ERROR: --out must be inside {ROOT / 'build'} (it is deleted first), not {out_dir}")
@@ -511,6 +515,8 @@ def main():
         raise SystemExit(1)
     # Each one, even after a failure: a running tool in one folder shouldn't keep the others old
     failed = [folder for folder in installs if not mirror(out_dir, folder)]
+    for folder in missing:
+        log.warning(f"--install: skipped, no folder {folder}")
     if failed:
         raise SystemExit(f"ERROR: not updated: {', '.join(map(str, failed))}")
 

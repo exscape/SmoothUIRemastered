@@ -4,8 +4,9 @@ package is stale (see merger/state.py: check) or the merger has never run.
 Mod managers and Steam start it instead of the game, with the game's command or its arguments (see
 merger/game.py: game_command), and track it as the game: so it waits for the game, and exits with its exit
 code. It starts the game itself, even when a merger was open already (see merger_already_open): Steam (Steam
-Input, its overlay) only knows the game as a child of the launcher it started. It must never keep anyone from playing: when the check or the merger fails, it says so in a message
-box, then starts the game anyway. Only a game that can't start ends it.
+Input, its overlay) only knows the game as a child of the launcher it started. It must never keep anyone from
+playing: when the check or the merger fails, it says so in a message box, then starts the game anyway. Only a
+game that can't start ends it.
 
 It writes nothing but its logs (data\\launcher.log, and the two before it); failing to write them stops
 nothing. Light: no Qt, and none of the patcher (see tests/test_state.py: LightImports).

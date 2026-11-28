@@ -26,8 +26,8 @@ With --stale, the launcher opened it before starting the game. The window is the
 front, the card offers Merge and play, Play without merging (worded by what that costs, state.Severity) and
 Don't start the game, and a clean Merge and play exits at once (play). Only a button that says play starts the
 game: closing the window doesn't. A window open already switches to stale mode when the launcher waits for it
-(launcher.merger_already_open). While a merge runs, closing
-takes a warning, as the package, which may be half written, is then deleted.
+(launcher.merger_already_open). While a merge runs, closing takes a warning, as the package, which may be half
+written, is then deleted.
 
 A row's buttons merge nothing: they mark a change (MergerWindow.changes), and the card's Merge applies them all
 in one merge. A merge that fails keeps them, for Merge again; closing the window forgets them.
@@ -1597,7 +1597,8 @@ class MergerWindow:
     def start_game(self):
         """Start the game, as the launcher does without arguments, and close: nothing may merge into the Mods
         folder while the game runs. Without the merger's Qt environment (see game_environment). When a launcher
-        waits for this window (see launcher.merger_already_open), it exits with PLAY instead: the launcher starts the game."""
+        waits for this window (see launcher.merger_already_open), it exits with PLAY instead: the launcher starts
+        the game."""
         if mutex_exists(LAUNCHER_WAITS):
             log.info("Play: the launcher that waits for this window starts the game")
             self.exit(PLAY)
