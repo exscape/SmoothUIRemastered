@@ -70,6 +70,7 @@ from PySide6.QtGui import (  # pyright: ignore[reportMissingImports]
     QTextBlockFormat,
     QTextCharFormat,
     QTextCursor,
+    QTextListFormat,
 )
 from PySide6.QtWidgets import (  # pyright: ignore[reportMissingImports]
     QApplication,
@@ -304,6 +305,8 @@ STATUS_WIDTH = 140
 EXCLUSIVE = ("build", "remove", "update")
 BAR_DELAY = 300                         # ms before a progress bar without progress shows (most scans end first)
 VERSION_SPACING = 24                    # px above each version in the What's new dialog but the first (half above its notes' headings)
+BLOCK_SPACING = 6                       # px above each list item there, and below each heading
+PARAGRAPH_SPACING = 12                  # px above each paragraph there that isn't in a list
 
 
 def run(game: Path | None, stale: bool, settings: Settings | None, calls: queue.Queue, log_records: queue.Queue,
@@ -2344,14 +2347,37 @@ def whats_new_dialog(parent, update) -> QDialog:
     layout.setSpacing(10)
     notes = QTextBrowser(openExternalLinks=True)
     notes.setMarkdown(release_notes(update.notes))
-    # Space above each heading but the first (Markdown has no way to say it): a version's, and half as much
-    # above the headings in its notes (e.g. New, Fixed)
-    block = notes.document().begin().next()
+    # Qt's Markdown leaves list items and paragraphs touching, draws `code` small, and takes the bullets from
+    # the marker (* hollow, - filled). So: space above each version but the first, half as much above the
+    # headings in its notes (e.g. New, Fixed), and some above each paragraph and list item; code in the log's
+    # font on a shaded background; filled bullets, hollow ones in nested lists.
+    code = QTextCharFormat()
+    code.setFont(font(13, family=MONO_FAMILY))
+    code.setBackground(QColor(colors()["window"]))
+    block = notes.document().begin()
+    first = True
     while block.isValid():
+        spaced = QTextBlockFormat()
         if level := block.blockFormat().headingLevel():
-            spaced = QTextBlockFormat()
-            spaced.setTopMargin(VERSION_SPACING if level == 1 else VERSION_SPACING // 2)
-            QTextCursor(block).mergeBlockFormat(spaced)
+            spaced.setTopMargin(0 if first else VERSION_SPACING if level == 1 else VERSION_SPACING // 2)
+            spaced.setBottomMargin(BLOCK_SPACING)
+        elif not first:
+            spaced.setTopMargin(BLOCK_SPACING if block.textList() else PARAGRAPH_SPACING)
+        QTextCursor(block).mergeBlockFormat(spaced)
+        if items := block.textList():
+            bullets = items.format()
+            bullets.setStyle(QTextListFormat.Style.ListDisc if bullets.indent() == 1 else QTextListFormat.Style.ListCircle)
+            items.setFormat(bullets)
+        part = block.begin()
+        while not part.atEnd():
+            fragment = part.fragment()
+            if fragment.charFormat().fontFixedPitch():
+                cursor = QTextCursor(notes.document())
+                cursor.setPosition(fragment.position())
+                cursor.setPosition(fragment.position() + fragment.length(), QTextCursor.MoveMode.KeepAnchor)
+                cursor.mergeCharFormat(code)
+            part += 1
+        first = False
         block = block.next()
     layout.addWidget(notes, 1)
     layout.addWidget(label(UPDATE_NOTE, wrap=True, tone=Tone.MUTED))

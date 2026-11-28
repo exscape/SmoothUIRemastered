@@ -8,6 +8,7 @@
 * Improved: the merger now re-scans when the window is activated (when you switch to it), to avoid showing outdated information.
 * Improved: never show "... and 1 other/and 1 more"; the one file is named instead. The message is still used when 2+ files are not shown.
 * Improved: the merger checks whether the game is running or not prior to merging, to prevent issues (e.g. access denied).
+* Improved: nicer-looking changelog layout. **Only visible for future updates, i.e. this (v1.0.0) changelog will still use the old layout.**
 * Fixed: after an update, the merger no longer falsely says "your game works as it is" if there are actual issues that require a new merge. The end result was the same (a merge was recommended, since the update might have fixed issues present in the merged patches), but the message was misleading.
 * Fixed: launching the game from Steam while the merger was already open made Steam think the game had exited immediately, so Steam features (e.g. Steam Input, Steam overlay, Steam Game Recording, game time counting) didn't work.
   * The merger also uses the launcher layout (e.g. "Merge and play" rather than "Merge") in these cases, and starts the game through the launcher (keeping Steam features like Steam Input, Steam overlay etc. working).
