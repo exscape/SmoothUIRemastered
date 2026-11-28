@@ -15,7 +15,8 @@ same, in file order (the game merges them). Of sections whose names differ only 
 sorts first (capitals before lowercase letters) counts; if a later one sets a key it doesn't, it isn't known
 which one counts, so that is an error. (Game 5.02, when a mod's scripts fail to compile, adds a section
 named after the mod's folder in lowercase, with Enabled=false. Beside the mod's own section with capitals,
-it doesn't count: see ModSettings.disabled_by_game.)
+it doesn't count, or, if that one has no Enabled, it isn't known whether it does: see
+ModSettings.disabled_by_game.)
 
 A file that can't be read for certain (bad syntax, an encoding other than UTF-8 or UTF-16 with a BOM) is an
 error, never a guess.
@@ -49,7 +50,8 @@ class ModSettings(NamedTuple):
     enabled: bool
     priority: int | None    # None if it has no valid Priority
     # The name of the section that counts, if another one, spelled in lowercase, would disable the mod but
-    # doesn't count: what game 5.02 writes when a mod's scripts fail to compile, beside a mod manager's section
+    # doesn't count (or may not, if the one that counts has no Enabled): what game 5.02 writes when a mod's
+    # scripts fail to compile, beside a mod manager's section
     disabled_by_game: str | None = None
 
 
@@ -74,7 +76,9 @@ def parse_mods_settings(data: bytes) -> dict[str, ModSettings]:
     counted: dict[str, str] = {}    # name, lowercased: the name that counts, the one sorting first
     for name in sorted(merged):
         first = counted.setdefault(name.lower(), name)
-        if extra := set(merged[name]) - set(merged[first]):
+        extra = set(merged[name]) - set(merged[first])
+        # (But game 5.02's lowercase section, beside one without Enabled: see ModSettings.disabled_by_game)
+        if extra and not (extra == {ENABLED} and name == name.lower()):
             fail(f"can't read mods.settings: [{first}] and [{name}] are sections for the same mod, and "
                  f"[{name}] sets {', '.join(sorted(extra))}, which [{first}] doesn't; keep only one of them")
     settings = {}

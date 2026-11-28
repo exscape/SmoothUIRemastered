@@ -321,8 +321,10 @@ GAME_COPIES = {
 REPORT_MODS = f"Please report this ({WRITE_BUG_REPORT}), with each mod's version."
 NUMBERS = ("No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten")
 # The other causes, one sentence each: one with {mod} once per mod, one without it once. _ENTRY: an OVERRIDDEN
-# file that a merge fixes, as the package's own mods.settings entry is the cause
+# file that a merge fixes, as the package's own mods.settings entry is the cause. _HELD_UNCLEAR: an UNDETERMINED
+# file that the package holds (a merge removes it)
 _ENTRY = "entry"
+_HELD_UNCLEAR = "held unclear"
 CAUSES = {
     Cause.SMOOTHUI: "Smooth UI was updated.",
     Cause.MERGER: "The merger was updated.",
@@ -332,6 +334,8 @@ CAUSES = {
     _ENTRY: "The merged patches' mods.settings entry is missing or changed.",
     State.OVERRIDDEN: "{mod} has priority 0 too, and its name sorts first.",
     State.UNDETERMINED: "The load order doesn't decide which mod's copy the game uses for some screens.",
+    _HELD_UNCLEAR: "The load order can't be determined for some screens. Merging removes them from the merged "
+                   "patches, so the game then uses a mod's own copy, at its original frame rate.",
     FileStatus.GROUP_LEFT_OUT: "The HUD only works if all of it is merged, so it is left out.",
     Cause.SETTING: "The \"Smooth HUD\" setting changed since the last merge.",
     Cause.OPTIONAL: "An optional change was turned on or off since the last merge.",
@@ -948,6 +952,8 @@ def _cause(file: FileState) -> Cause | FileStatus | State | str:
     """The CAUSES (or MOD_CAUSES) key for a file in a check"""
     if file.state is State.OVERRIDDEN:
         return _ENTRY if file.needs_build else State.OVERRIDDEN
+    if file.state is State.UNDETERMINED:
+        return _HELD_UNCLEAR if file.needs_build else State.UNDETERMINED
     return file.cause or file.state
 
 

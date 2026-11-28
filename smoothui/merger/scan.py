@@ -301,15 +301,16 @@ def scan(game_path: Path, mods_settings: Path, *, groups_off=frozenset(), screen
 
 
 def _disabled_by_game(mod: Mod) -> Problem:
-    """The problem for a mod that would win a file, whose own section keeps it enabled although the game
-    disabled it in a lowercase one (see ModSettings.disabled_by_game). If its scripts still fail, the game
-    drops it at each start; if they were fixed, it loads. So which copy the game uses is unknown."""
+    """The problem for a mod that would win a file, whose own section keeps it enabled (or may: one without
+    Enabled) although the game disabled it in a lowercase one (see ModSettings.disabled_by_game). If its scripts
+    still fail, the game drops it at each start; if they were fixed, it loads. So which copy the game uses is
+    unknown."""
     assert mod.settings is not None
     lower = mod.folder.lower()
     return Problem(ProblemKind.UNDETERMINED,
                    f"The game attempted to disable {mod.folder} because its scripts failed to compile, but version 5.02 "
-                   f"incorrectly adds a duplicate section [{lower}] (lowercase) with Enabled=false, while still reading "
-                   f"the original [{mod.settings.disabled_by_game}] section, which keeps it enabled. Update/fix "
+                   f"incorrectly adds a duplicate section [{lower}] (lowercase) with Enabled=false, while the original "
+                   f"[{mod.settings.disabled_by_game}] section may still keep it enabled. Update/fix "
                    f"{mod.folder} so that its scripts compile, then delete the lowercase [{lower}] section in "
                    "mods.settings.", mod=mod.folder)
 

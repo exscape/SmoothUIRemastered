@@ -372,7 +372,13 @@ def _file_state(f: _File) -> FileState:
     """The FileState of one file. The order of the checks matters: the first that applies decides."""
     package, result, key, file = f.package, f.package.result, f.key, f.file
     if file.undetermined:
-        return f.state(State.UNDETERMINED, "the load order doesn't decide which mod's copy the game uses (see the problems)")
+        # A copy the package holds overrides what the load order leaves open (e.g. a mod game 5.02 drops for
+        # its scripts): a build, with no winner, removes it
+        if key in package.toc:
+            return f.state(State.UNDETERMINED, "the load order can't be determined for this screen (see Notes "
+                           "below), so merging removes it from the merged patches. The game then uses a mod's own "
+                           "copy, at its original frame rate", Severity.HIGH, needs_build=True)
+        return f.state(State.UNDETERMINED, "the load order doesn't decide which mod's copy the game uses (see Notes below)")
     if package.toc_problem and (key in package.built.files or f.as_is or (package.manifest is None and f.winner is not None)):
         return f.state(State.DAMAGED, f"the merged patches can't be used ({package.toc_problem}): merge again", Severity.HIGH)
     if f.group in result.groups_off:
