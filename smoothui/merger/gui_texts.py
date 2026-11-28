@@ -977,18 +977,24 @@ def _sentences(causes, notes=()) -> tuple[str, ...]:
     """One sentence per cause (see CAUSES), and per kind of cause about mods' copies (see MOD_CAUSES), from
     causes ((key, mod), the most important first), then notes. Only MAX_CAUSES of them: the last one that
     fits then says how many more there are."""
-    sentences, kinds = {}, {}   # sentences: a dict, as an ordered set
+    # (A dict, as an ordered set: the sentences, and (kind,) where a kind about mods' copies first comes)
+    order, kinds = {}, {}
     for key, mod in causes:
         if key in MOD_CAUSES and mod in (GAME_FILES, GAME_SCREENS):
-            sentences[(GAME_COPIES if mod == GAME_FILES else GAME_SCREEN_COPIES)[MOD_CAUSES[key]]] = None
+            order[(GAME_COPIES if mod == GAME_FILES else GAME_SCREEN_COPIES)[MOD_CAUSES[key]]] = None
         elif key in MOD_CAUSES:
             if mod:
                 kinds.setdefault(MOD_CAUSES[key], {}).setdefault(mod.lower(), mod)
+                order[(MOD_CAUSES[key],)] = None
         else:
-            sentences[CAUSES[key].format(mod=mod)] = None
-    sentences = list(sentences)
-    for kind, mods in kinds.items():
-        names = sorted(mods.values(), key=str.lower)
+            order[CAUSES[key].format(mod=mod)] = None
+    sentences = []
+    for item in order:
+        if isinstance(item, str):
+            sentences.append(item)
+            continue
+        kind = item[0]
+        names = sorted(kinds[kind].values(), key=str.lower)
         count = f"{NUMBERS[len(names)] if len(names) < len(NUMBERS) else len(names)} {'mod' if len(names) == 1 else 'mods'}"
         sentence = MODS[kind][len(names) > 1].format(count=count, mods=join_names(names))
         # Screens left out first: the rest (e.g. the HUD left out with them) follows from them

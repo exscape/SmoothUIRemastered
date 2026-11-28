@@ -486,9 +486,8 @@ def _held(f: _File) -> FileState:
         return _no_longer_needed(f, record.mod)
     if (entry.size, entry.crc) != (record.output_size, record.output_crc32):
         return f.state(State.DAMAGED, "the merged patches are damaged: merge again", Severity.HIGH)
-    if package.rebuilt:
-        return f.state(State.CHANGED, f"{package.rebuilt_text}: merge again",
-                       Severity.LOW if package.rebuilt is Cause.MERGER else Severity.HIGH, cause=package.rebuilt)
+    if package.rebuilt is Cause.SMOOTHUI:
+        return f.state(State.CHANGED, f"{package.rebuilt_text}: merge again", Severity.HIGH, cause=package.rebuilt)
     if not record.same_copy(winner):
         cause, text = _changed(record, winner)
         return f.state(State.CHANGED, f"{text}: merge again", Severity.HIGH, cause=cause, previous=record.mod)
@@ -496,6 +495,9 @@ def _held(f: _File) -> FileState:
         return _overridden(f)
     if package.optional_changed(key):
         return f.state(State.CHANGED, f"{OPTIONAL_CHANGED}: merge again", Severity.MEDIUM, cause=Cause.OPTIONAL)
+    # Last: it only matters if nothing else does (LOW)
+    if package.rebuilt is Cause.MERGER:
+        return f.state(State.CHANGED, f"{package.rebuilt_text}: merge again", Severity.LOW, cause=package.rebuilt)
     fixes = record.fixes_not_applied
     if record.forced:
         since = f" on {record.forced_since}" if record.forced_since else ""
@@ -518,9 +520,8 @@ def _not_held(f: _File) -> FileState:
     status = record.status
     if package.fps_changed(key):
         return f.state(State.CHANGED, f"{FPS_CHANGED}: merge again", Severity.MEDIUM, cause=Cause.FPS)
-    if package.rebuilt:
-        return f.state(State.CHANGED, f"{package.rebuilt_text}: merge again",
-                       Severity.LOW if package.rebuilt is Cause.MERGER else Severity.MEDIUM, cause=package.rebuilt)
+    if package.rebuilt is Cause.SMOOTHUI:
+        return f.state(State.CHANGED, f"{package.rebuilt_text}: merge again", Severity.MEDIUM, cause=package.rebuilt)
     if not record.same_copy(winner):
         cause, text = _changed(record, winner)
         return f.state(State.CHANGED, f"{text}: merge again", Severity.MEDIUM, cause=cause, previous=record.mod)
@@ -530,6 +531,9 @@ def _not_held(f: _File) -> FileState:
                        "merge it now", Severity.MEDIUM, cause=Cause.MERGER)
     if status is FileStatus.UNCHANGED and package.optional_changed(key):     # The fix may change this copy
         return f.state(State.CHANGED, f"{OPTIONAL_CHANGED}: merge again", Severity.MEDIUM, cause=Cause.OPTIONAL)
+    # Last: it only matters if nothing else does (LOW)
+    if package.rebuilt is Cause.MERGER:
+        return f.state(State.CHANGED, f"{package.rebuilt_text}: merge again", Severity.LOW, cause=package.rebuilt)
     if status is FileStatus.UNCHANGED:
         fps, speed = record.fps, record.speed
         slowly = f". {played_slowly(result.fps_of(key), speed)}" if speed else ""
