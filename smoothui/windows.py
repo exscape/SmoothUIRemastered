@@ -21,7 +21,9 @@ _mutexes = []
 
 
 def msg_box(text: str, flags: int = MB_ICONWARNING):
-    """Show a message box and wait for the user to close it. Never raises."""
+    """Show a message box and wait for the user to close it. Never raises. For where no Qt window runs (the
+    launcher, the merger before its window or once it failed, the update helper); the window uses Qt's
+    (window.show_error): a native box makes Qt see the app deactivate, and activate again once it closes."""
     try:
         # Without this, Windows scales the box up on HiDPI monitors, blurred: the exes' manifest (Nuitka's)
         # doesn't declare DPI awareness. It is per process, so the game isn't affected; Qt sets its own

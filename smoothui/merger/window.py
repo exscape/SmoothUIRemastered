@@ -101,10 +101,8 @@ from ..launcher import CLOSED, LAUNCHER_EXE, LAUNCHER_WAITS, PLAY
 from ..patcher.fixes import get_fix
 from ..paths import APP_DIR, FROZEN, REPO_ROOT
 from ..windows import (
-    MB_ICONERROR,
     end_process,
     ms_since_process_start,
-    msg_box,
     mutex_exists,
     refresh_rate,
     set_topmost,
@@ -1627,7 +1625,7 @@ class MergerWindow:
             subprocess.Popen(command.args, cwd=command.cwd, env=env)
         except OSError as e:
             log.error(f"The game can't be started: {e}")
-            msg_box(GAME_NOT_STARTED.format(error=e, command=subprocess.list2cmdline(command.args)), MB_ICONERROR)
+            show_error(self.root, TITLE, GAME_NOT_STARTED.format(error=e, command=subprocess.list2cmdline(command.args)))
             return
         self.exit(CLOSED)
 
@@ -2033,7 +2031,7 @@ class MergerWindow:
             log.info(f"Deleted the merger's files in {package_dir}")
             return
         log.error(f"The package can't be deleted: {error}")
-        msg_box(DELETE_FAILED.format(error=error, folder=package_dir), MB_ICONERROR)
+        show_error(self.root, TITLE, DELETE_FAILED.format(error=error, folder=package_dir))
 
     def exit(self, code):
         log.info(f"Exit code {code}")
@@ -2048,7 +2046,7 @@ class MergerWindow:
     def callback_failed(self, kind, error, tb):
         """sys.excepthook: an exception in a slot (Qt would only print it)"""
         log.error("".join(traceback.format_exception(kind, error, tb)).rstrip())
-        msg_box(FAILED.format(error=f"{kind.__name__}: {error}", log=LOG_FILE), MB_ICONERROR)
+        show_error(self.root, TITLE, FAILED.format(error=f"{kind.__name__}: {error}", log=LOG_FILE))
 
 
 class RateSection:
@@ -2326,6 +2324,7 @@ def whats_new_dialog(parent, update) -> QDialog:
 
 
 def show_error(parent, title, text):
+    """An error, in Qt's box (not windows.msg_box: see there)"""
     QMessageBox.critical(parent, title, text)
 
 
