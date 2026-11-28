@@ -26,7 +26,8 @@ With --stale, the launcher opened it before starting the game. The window is the
 front, the card offers Merge and play, Play without merging (worded by what that costs, state.Severity) and
 Don't start the game, and a clean Merge and play exits at once (play). Only a button that says play starts the
 game: closing the window doesn't. A window open already switches to stale mode when the launcher waits for it
-(launcher.merger_already_open). While a merge runs, closing takes a warning, as the package, which may be half
+(launcher.open_merger), and back once that launcher is gone. Every Play exits for the launcher that waits, or
+starts the game itself when none does (start_game). While a merge runs, closing takes a warning, as the package, which may be half
 written, is then deleted.
 
 A row's buttons merge nothing: they mark a change (MergerWindow.changes), and the card's Merge applies them all
@@ -508,6 +509,7 @@ class MergerWindow:
         updated_from: the tools were just updated (from this version)"""
         self.game, self.stale, self.calls, self.log_records = game, stale, calls, log_records
         self.launcher_parent = stale    # the launcher started this one (stale mode can also start later: poll)
+        self.launcher_waits = False     # LAUNCHER_WAITS was seen held (see poll)
         self.updated_from = updated_from
         self.settings = settings
         self.update_checked = False     # the update check ran (once per window)
@@ -1038,11 +1040,15 @@ class MergerWindow:
             self.poll()
 
     def poll(self):
-        # A launcher waits for this window (see launcher.merger_already_open): stale mode, as if it had opened it
-        if not self.stale and mutex_exists(LAUNCHER_WAITS):
-            log.info("The launcher waits for this window: stale mode")
-            self.stale = True
-            self.refresh()
+        # A launcher waits for this window (see launcher.open_merger): stale mode, as if it had opened it. Once
+        # that launcher is gone (Steam's Stop button, or it crashed), the window is as if opened by the user.
+        if (waits := mutex_exists(LAUNCHER_WAITS)) != self.launcher_waits:
+            self.launcher_waits = waits
+            if self.stale != waits:
+                log.info("The launcher waits for this window: stale mode" if waits else
+                         "The launcher that waited for this window is gone: Play starts the game from here")
+                self.stale = waits
+                self.refresh()
         while True:
             try:
                 record = self.log_records.get_nowait()
@@ -1263,7 +1269,7 @@ class MergerWindow:
             "undo_changes": self.undo_changes,
             "merge_anyway": self.merge_anyway,
             "merge_anyway_and_play": lambda: self.merge_anyway(play=True),
-            "play": (lambda: self.exit(PLAY)) if self.stale else self.play,
+            "play": self.start_game if self.stale else self.play,
             "abort": lambda: self.exit(CLOSED),
             "remove": self.remove,
             "remove_and_play": lambda: self.remove(play=True),
@@ -1595,10 +1601,11 @@ class MergerWindow:
         self.rescan()
 
     def start_game(self):
-        """Start the game, as the launcher does without arguments, and close: nothing may merge into the Mods
-        folder while the game runs. Without the merger's Qt environment (see game_environment). When a launcher
-        waits for this window (see launcher.merger_already_open), it exits with PLAY instead: the launcher starts
-        the game."""
+        """Every button that plays: start the game, as the launcher does without arguments, and close: nothing
+        may merge into the Mods folder while the game runs. Without the merger's Qt environment (see
+        game_environment). When a launcher waits for this window (see launcher.open_merger), it exits with PLAY
+        instead: the launcher starts the game, so that Steam knows it (see launcher.py). Asked each time, not by
+        stale mode, so that Play still works once that launcher is gone."""
         if mutex_exists(LAUNCHER_WAITS):
             log.info("Play: the launcher that waits for this window starts the game")
             self.exit(PLAY)
@@ -1858,7 +1865,7 @@ class MergerWindow:
                 self.changes = {}
                 if play and result.clean:
                     if not self.critical_update():
-                        self.exit(PLAY)
+                        self.start_game()
                         return
                     log.warning("Merged, but not playing yet: a critical update of Smooth UI Tools is available")
             self.rescan(keep_result=True)
@@ -1961,7 +1968,7 @@ class MergerWindow:
                 log.error(f"The package can't be removed: {error_text(error)}")
                 show_error(self.root, REMOVE_TITLE, REMOVE_FAILED.format(error=error_text(error)))
             elif play:
-                self.exit(PLAY)
+                self.start_game()
                 return
             self.rescan()
         in_thread(self.calls, work, finished)

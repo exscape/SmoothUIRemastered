@@ -64,7 +64,7 @@ DETAILS = r"Details are in data\launcher.log."
 
 # The start of the window class of Qt's windows, to find the merger's window
 QT_WINDOW_CLASS = "Qt"
-# Held while the launcher waits for a merger that was open already (see merger_already_open)
+# Held while the launcher waits for a merger (see open_merger)
 LAUNCHER_WAITS = "SmoothUILauncher.Waits"
 
 # Set (to anything) by build-tools.py's test of the built exe: only the check runs, on the game folder and
@@ -205,19 +205,29 @@ def package_stale(game: Path, log: Log, off=None) -> bool:
 
 def open_merger(log: Log) -> bool:
     """Run the merger in stale mode and wait for it (or for the one open already); returns whether to start
-    the game"""
-    code = merger_already_open(log)
-    if code is None:
-        if FROZEN:
-            command = [str(APP_DIR / MERGER_EXE), "--stale"]
-        else:
-            command = [sys.executable, str(APP_DIR / "merger-gui.py"), "--stale"]
-        try:
-            code = subprocess.run(command, check=False).returncode
-        except Exception as e:  # noqa: BLE001 (the game starts anyway)
-            text = log.failure("The merger can't be started", e)
-            msg_box(f"Smooth UI Merger can't be started:\n\n{text}\n\nThe game starts anyway. {DETAILS}")
-            return True
+    the game. Meanwhile LAUNCHER_WAITS is held: the merger's Play then exits with PLAY instead of starting the
+    game itself, and a second launcher (the game started twice) knows that this one starts it."""
+    if not only_instance(LAUNCHER_WAITS):
+        log("Another launcher waits for the merger already: it starts the game")
+        if (hwnd := find_window(TITLE, QT_WINDOW_CLASS)) is not None:
+            bring_to_front(hwnd)
+        release_mutexes()
+        return False
+    try:
+        code = merger_already_open(log)
+        if code is None:
+            if FROZEN:
+                command = [str(APP_DIR / MERGER_EXE), "--stale"]
+            else:
+                command = [sys.executable, str(APP_DIR / "merger-gui.py"), "--stale"]
+            try:
+                code = subprocess.run(command, check=False).returncode
+            except Exception as e:  # noqa: BLE001 (the game starts anyway)
+                text = log.failure("The merger can't be started", e)
+                msg_box(f"Smooth UI Merger can't be started:\n\n{text}\n\nThe game starts anyway. {DETAILS}")
+                return True
+    finally:
+        release_mutexes()   # (a merger opened while the game runs must start it itself)
     if code == PLAY:
         log("The merger says: play")
         return True
@@ -231,18 +241,13 @@ def open_merger(log: Log) -> bool:
 
 def merger_already_open(log: Log) -> int | None:
     """When a merger's window is open already: bring it to the front, wait until that merger exits, and return
-    its exit code. Meanwhile LAUNCHER_WAITS is held, so that its Play exits with PLAY instead of starting the
-    game itself. None if no merger's window is open (none runs, or one is starting or finishing an update:
+    its exit code. None if no merger's window is open (none runs, or one is starting or finishing an update:
     the merger started then just brings that window to the front), or it closed meanwhile."""
     if (hwnd := find_window(TITLE, QT_WINDOW_CLASS)) is None or (pid := window_process(hwnd)) is None:
         return None
     log("A merger is open already: waiting for it")
-    only_instance(LAUNCHER_WAITS)
     bring_to_front(hwnd)
-    try:
-        return exit_code_when_ended(pid)
-    finally:
-        release_mutexes()   # (a merger opened while the game runs must start it itself)
+    return exit_code_when_ended(pid)
 
 
 def start_game(command: GameCommand | None, log: Log) -> int:
