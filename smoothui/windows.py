@@ -1,8 +1,8 @@
 """What both exes need from Windows itself: message boxes, when the process started, and (the merger) a
-window on top, one merger at a time, whether a DLL is loaded, waiting for a process (and its exit code), and
-the display's refresh rate. Light (ctypes only); elsewhere (tests under WSL), the boxes show nothing, the start
-time is unknown, each process is the only one, no DLL is loaded, every process has ended (with no exit code),
-and the refresh rate is unknown."""
+window on top, one merger at a time, whether a DLL is loaded, waiting for a process (and its exit code), which
+processes run an exe (the game), and the display's refresh rate. Light (ctypes only); elsewhere (tests under
+WSL), the boxes show nothing, the start time is unknown, each process is the only one, no DLL is loaded, every
+process has ended (with no exit code), none runs the exe, and the refresh rate is unknown."""
 
 import ctypes
 
@@ -225,6 +225,53 @@ def exit_code_when_ended(pid: int) -> int | None:
         return code.value if kernel32.GetExitCodeProcess(handle, ctypes.byref(code)) else None
     finally:
         kernel32.CloseHandle(handle)
+
+
+class _ProcessEntry(ctypes.Structure):
+    """PROCESSENTRY32W"""
+    _fields_ = [("dwSize", ctypes.c_uint32), ("cntUsage", ctypes.c_uint32), ("th32ProcessID", ctypes.c_uint32),
+                ("th32DefaultHeapID", ctypes.c_size_t), ("th32ModuleID", ctypes.c_uint32),
+                ("cntThreads", ctypes.c_uint32), ("th32ParentProcessID", ctypes.c_uint32),
+                ("pcPriClassBase", ctypes.c_int32), ("dwFlags", ctypes.c_uint32), ("szExeFile", ctypes.c_wchar * 260)]
+
+
+def process_paths(exe_name: str) -> list[str | None]:
+    """The full paths of the exes of the running processes whose exe has this name (any case); None for one
+    whose path Windows won't tell (a protected process). Empty if Windows can't list them, and outside Windows."""
+    try:
+        kernel32 = ctypes.windll.kernel32
+    except AttributeError:
+        return []
+    th32cs_snapprocess, query_limited_information = 0x2, 0x1000
+    kernel32.CreateToolhelp32Snapshot.restype = ctypes.c_void_p
+    kernel32.CreateToolhelp32Snapshot.argtypes = [ctypes.c_uint32, ctypes.c_uint32]
+    kernel32.Process32FirstW.argtypes = [ctypes.c_void_p, ctypes.POINTER(_ProcessEntry)]
+    kernel32.Process32NextW.argtypes = [ctypes.c_void_p, ctypes.POINTER(_ProcessEntry)]
+    kernel32.OpenProcess.restype = ctypes.c_void_p
+    kernel32.OpenProcess.argtypes = [ctypes.c_uint, ctypes.c_bool, ctypes.c_uint]
+    kernel32.QueryFullProcessImageNameW.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_wchar_p,
+                                                    ctypes.POINTER(ctypes.c_uint32)]
+    kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+    snapshot = kernel32.CreateToolhelp32Snapshot(th32cs_snapprocess, 0)
+    if snapshot in (None, ctypes.c_void_p(-1).value):     # (INVALID_HANDLE_VALUE)
+        return []
+    paths = []
+    try:
+        entry = _ProcessEntry(dwSize=ctypes.sizeof(_ProcessEntry))
+        found = kernel32.Process32FirstW(snapshot, ctypes.byref(entry))
+        while found:
+            if entry.szExeFile.lower() == exe_name.lower():
+                path = None
+                if handle := kernel32.OpenProcess(query_limited_information, False, entry.th32ProcessID):
+                    buffer, size = ctypes.create_unicode_buffer(32768), ctypes.c_uint32(32768)
+                    if kernel32.QueryFullProcessImageNameW(handle, 0, buffer, ctypes.byref(size)):
+                        path = buffer.value
+                    kernel32.CloseHandle(handle)
+                paths.append(path)
+            found = kernel32.Process32NextW(snapshot, ctypes.byref(entry))
+    finally:
+        kernel32.CloseHandle(snapshot)
+    return paths
 
 
 def refresh_rate() -> int | None:

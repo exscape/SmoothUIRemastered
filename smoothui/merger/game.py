@@ -27,7 +27,7 @@ from ..common import SmoothUIError, fail, to_native, to_windows
 from ..files import make_dirs, read_file, write_file
 from ..paths import APP_DIR, DATA_DIR
 from ..requires import OPTIONAL_FIXES
-from ..windows import module_loaded
+from ..windows import module_loaded, process_paths
 from ..witcher3.user_files import FrameSettings, mods_settings_path, read_frame_settings
 from .scan import ScreenOff
 
@@ -228,6 +228,16 @@ def is_game_folder(folder: Path) -> bool:
         return (Path(folder) / GAME_EXE).is_file()
     except OSError:
         return False
+
+
+
+def game_running(game: Path) -> bool:
+    """Whether the game in this folder runs (either exe): it reads the Mods folder and mods.settings, so nothing
+    may write them meanwhile. Also true when Windows won't tell a witcher3.exe's folder. Another folder's game
+    doesn't count (tests merge into fake folders while the user plays). False outside Windows."""
+    folder = os.path.normcase(os.path.realpath(game))     # (realpath: one of them may be a junction's path)
+    return any(path is None or Path(os.path.normcase(os.path.realpath(path))).is_relative_to(folder)
+               for path in process_paths(GAME_EXE.name))
 
 
 def check_active_setup(game: Path, mods_settings: Path):

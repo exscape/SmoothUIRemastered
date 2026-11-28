@@ -131,6 +131,7 @@ from .game import (
     game_environment,
     game_folder_of,
     game_path,
+    game_running,
     is_game_folder,
     mods_settings,
     save_settings,
@@ -170,6 +171,8 @@ from .gui_texts import (
     GAME_HEADING,
     GAME_NOT_FOUND,
     GAME_NOT_STARTED,
+    GAME_RUNNING_MERGE,
+    GAME_RUNNING_REMOVE,
     GLYPHS,
     GUIDE_HEADING,
     GUIDE_LINK,
@@ -1830,7 +1833,13 @@ class MergerWindow:
 
     def merge_changes(self, play=False):
         """The card's Merge: save the changes' choices in the settings, then merge once with all of them. They stay
-        until a merge succeeds (see merge), so that Merge again applies them too."""
+        until a merge succeeds (see merge), so that Merge again applies them too. Not while the game runs (the
+        build checks again before it writes: the game may start meanwhile)."""
+        assert self.game is not None    # (merging needs it)
+        if game_running(self.game):
+            log.warning("Not merging: the game is running")
+            show_error(self.root, TITLE, GAME_RUNNING_MERGE)
+            return
         changes = list(self.changes.values())
         off = sorted({copy for change in changes for copy in change.off})
         on = {copy for change in changes for copy in change.on}
@@ -1979,7 +1988,12 @@ class MergerWindow:
 
     def remove(self, play=False):
         """Remove the package (after asking, unless play: stale mode's Remove them and play), then scan
-        again, or play"""
+        again, or play. Not while the game runs."""
+        assert self.game is not None    # (the card's button)
+        if game_running(self.game):
+            log.warning("Not removing the merged patches: the game is running")
+            show_error(self.root, TITLE, GAME_RUNNING_REMOVE)
+            return
         if not play and not ask_yes_no(self.root, REMOVE_TITLE, REMOVE_QUESTION):
             return
         self.set_busy("remove")

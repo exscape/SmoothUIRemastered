@@ -26,7 +26,7 @@ from ..paths import DATA_DIR
 from ..requires import OPTIONAL_FIXES
 from ..witcher3.bundle import BundleError, read_entry
 from ..witcher3.mods_settings import read_mods_settings, write_entry
-from .game import MODS_SETTINGS_BACKUP
+from .game import MODS_SETTINGS_BACKUP, game_running
 from .package import Written, record_path, write_package
 from .policy import AsIs, PackageFile, decide
 from .scan import PACKAGE_FOLDER, Scan, entry_needed, is_package_folder, scan
@@ -215,8 +215,8 @@ def build_package(game_path: Path, mods_settings: Path, *, force=(), out_dir: Pa
                   **scan_options) -> BuildResult:
     """Scan, patch, decide (force: see policy.decide), install (out_dir and data_dir: see
     install) and check. scan_options go to scan.scan (for tests). Fails (SmoothUIError) if the installed
-    Smooth UI build can't be used, or the package or mods.settings can't be written; problems with files
-    or mods are in the result. progress(done, total), if given, is called in this thread once the number
+    Smooth UI build can't be used, the game runs (checked once patching is done, just before anything is
+    written), or the package or mods.settings can't be written; problems with files or mods are in the result. progress(done, total), if given, is called in this thread once the number
     of files to patch is known, then as each file is done (after on_file)."""
     before = scan(game_path, mods_settings, **scan_options)
     total = sum(file.winner is not None for file in before.files.values())
@@ -237,6 +237,8 @@ def build_package(game_path: Path, mods_settings: Path, *, force=(), out_dir: Pa
     as_is = as_is_copies(before, files)
     held = {copy.path for copy in as_is if copy.entry is not None}
     files = [replace(file, fallback=file.mod) if file.path in held else file for file in files]
+    if out_dir is None and game_running(game_path):
+        fail("The game is running: close it, then merge again")
     installation = install(before, files, mods_settings, out_dir=out_dir, data_dir=data_dir, as_is=as_is)
     # (With the same reviews: the update check may download new ones meanwhile, which the package wasn't made with)
     check_problems = [] if out_dir is not None else check_package(

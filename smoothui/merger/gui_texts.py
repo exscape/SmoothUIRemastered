@@ -142,6 +142,8 @@ MORE_GROUP_FILES = "And {count} others: see the log."
 DELETE_FAILED = "The merged patches can't be deleted: {error}\n\nDelete the folder {folder} yourself before you play."
 FAILED = "Smooth UI Merger failed:\n\n{error}\n\nDetails are in data\\{log}."
 GAME_NOT_STARTED = "The game can't be started:\n\n{error}\n\nCommand: {command}"
+GAME_RUNNING_MERGE = "The game is running: close it, then merge again."
+GAME_RUNNING_REMOVE = "The game is running: close it, then remove the merged patches."
 
 # ---- The welcome page (first run) and the settings page ----
 
