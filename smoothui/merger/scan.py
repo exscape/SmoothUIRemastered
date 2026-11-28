@@ -194,8 +194,8 @@ def entry_needed(order: list[Mod], ours: ModSettings | None) -> bool:
     """Whether the package, with its current mods.settings section (ours; None if it has none), needs the
     entry a build writes: some enabled mod in order loads before it. Script Merger's mod may (it holds no
     .redswf files, so it never conflicts), and the package may have any valid priority, as long as it loads
-    first."""
-    if ours is not None and (not ours.enabled or ours.priority is None):
+    first, and its section comes before the line where game 5.02 stops reading mods.settings."""
+    if ours is not None and (not ours.enabled or ours.priority is None or ours.past_stop is not None):
         return True
     package = Mod(PACKAGE_FOLDER, ours)
     return any(compare(mod, package) < 0 for mod in order
@@ -216,7 +216,10 @@ def scan(game_path: Path, mods_settings: Path, *, groups_off=frozenset(), screen
     mods.settings can't be read; a mod that can't be read is a problem, and is left out."""
     mods_dir = _mods_dir(game_path)
     folders = _list_names(mods_dir) if mods_dir else []
-    mods = make_mods(folders, read_mods_settings(mods_settings))
+    settings = read_mods_settings(mods_settings)
+    if (ours := settings.get(PACKAGE_FOLDER.lower())) and ours.past_stop:
+        del settings[PACKAGE_FOLDER.lower()]    # game 5.02 doesn't read it, until a build moves it
+    mods = make_mods(folders, settings)
     order = load_order(mods)
     installed = installed_build(mods_dir, folders, mods, manifests)
     if reviews is None:
@@ -241,7 +244,7 @@ def scan(game_path: Path, mods_settings: Path, *, groups_off=frozenset(), screen
                   if record.group is not None and key not in off}
     # The build's files, and any others in its groups' folders (files that mods add to a group)
     wanted = lambda key: key in keys or posixpath.dirname(key) in group_dirs
-    problems = []
+    problems = _past_stop(mods)
     shipped = {}    # Mod: {profile key: (bundle, TocEntry)}
     mods_dir_length = windows_path_length(mods_dir)
     for mod in order:
@@ -298,6 +301,17 @@ def scan(game_path: Path, mods_settings: Path, *, groups_off=frozenset(), screen
     return Scan(mods_dir, installed, order, files, problems, group_of=group_of, groups_off=frozenset(groups_off),
                 screens_off=off_now, off_copies=off_copies, reviews=reviews, target_fps=target_fps, hud_fps=hud_fps,
                 optional_fixes=frozenset(optional_fixes), from_game=from_game)
+
+
+def _past_stop(mods: list[Mod]) -> list[Problem]:
+    """The problem for the mods whose mods.settings sections game 5.02 doesn't read, as they are below a line
+    where it stops reading (see ModSettings.past_stop). The scan still reads them, as a later patch may."""
+    past = {mod.folder: mod.settings.past_stop for mod in mods if mod.settings and mod.settings.past_stop}
+    if not past:
+        return []
+    return [Problem(ProblemKind.UNDETERMINED, f"game 5.02 stops reading mods.settings at {next(iter(past.values()))}, "
+                    f"so it ignores the settings of {', '.join(sorted(past, key=str.lower))} below it: delete or fix "
+                    "that line")]
 
 
 def _disabled_by_game(mod: Mod) -> Problem:
