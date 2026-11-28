@@ -11,7 +11,8 @@ progress) over through queues, which a timer empties (window.MergerWindow.poll).
 With --stale, the launcher opened it before starting the game (see launcher.py, for the exit codes).
 
 An update (self_update.py) runs this exe from the unpacked new version as --finish-update, which does its work
-before anything else here; the new merger it starts has --update-done OLD_VERSION.
+before anything else here; the new merger it starts has --update-done OLD_VERSION (and --stale if the old one
+had it).
 
 Started by Mod Organizer 2 from inside the game folder (game.mo2_inside_game), it says that this is
 unsupported, and exits before it writes anything (in stale mode, the game starts).

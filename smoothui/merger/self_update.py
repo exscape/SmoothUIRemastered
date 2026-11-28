@@ -10,8 +10,8 @@ them while it runs. Hence a helper: the new version's own merger, run from where
    that a merger started meanwhile exits instead of deleting data\\update\\): wait for the PIDs to exit, then
    swap the files one at a time (see swap): the old version's move to data\\update\\old\\ (renames, so a
    failure can be undone), the new version's are copied in (the helper runs from them), release the mutex,
-   start the new merger with --update-done OLD_VERSION, and exit. Any failure puts the old version back, and
-   says so in a message box.
+   start the new merger with --update-done OLD_VERSION (and --stale if the launcher had opened the old one),
+   and exit. Any failure puts the old version back, and says so in a message box.
 4. cleanup (the new merger, soon after it starts): delete data\\update\\, retrying for a while because the
    helper may still be exiting. A start that finds data\\update\\ deletes it, whatever left it there.
 
@@ -186,8 +186,11 @@ def finish(args: list[str], new_root: Path = APP_DIR) -> int:
         return 1
     log.info("The new version is installed: starting it")
     release_mutexes()   # (the merger's, held since the helper started: the new merger takes it)
+    # A second PID is the launcher that opened the old merger (MergerWindow.pids, since v0.9.0): the new one
+    # opens in stale mode too, and its Play starts the game, still in the process tree Steam watches
+    stale = ["--stale"] if len(pids) > 1 else []
     try:
-        _start([str(app_dir / MERGER_EXE), "--update-done", old_version], app_dir)
+        _start([str(app_dir / MERGER_EXE), "--update-done", old_version, *stale], app_dir)
     except OSError as e:
         log.error(f"Can't start the new version: {e}")
         msg_box(UPDATE_START_FAILED.format(folder=app_dir, error=e.strerror or e), MB_ICONERROR)
