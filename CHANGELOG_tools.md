@@ -1,3 +1,12 @@
+# v1.0.1
+
+* Added: support mods based on [UIXL](https://www.nexusmods.com/witcher3/mods/15943), a framework that lets many mods change the same screen. Similar to Conjunction Map Framework / World Map Merger, but for *all* UI screens, not just the map.
+* Improved: list screens shipped by a mod in bug reports
+
+The main change here is to not try to merge UIXL's patches: it runs a "merger" of its own, *after* the Smooth UI Launcher (during the actual game launch). UIXL bases its changes on our merged output, so the Smooth UI Merger now ignores `mod00000_UIXL` to avoid a loop.
+
+This also means that UIXL is an exception to the rule that the Smooth UI Merger's patches should be at max priority. The merger warns if you need to change the load order/priority of UIXL for it to work correctly.
+
 # v1.0.0
 
 * Fully support game version 5.02

@@ -16,7 +16,7 @@ from .. import mod_reviews
 from ..witcher3.source_file import GAME_FILES
 from .game import FPS_RANGES, HUD_LOWEST, hud_rate
 from .installed import Status
-from .scan import PACKAGE_FOLDER, FileResult, is_own_folder
+from .scan import FileResult, is_own_folder
 from .screens import file_name, group_name, join_names, screen_label, screen_name
 from .state import Check, FileState, Severity, State
 from .status import Cause, FileStatus, Level, Reason
