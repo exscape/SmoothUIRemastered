@@ -16,7 +16,7 @@ from .. import mod_reviews
 from ..witcher3.source_file import GAME_FILES
 from .game import FPS_RANGES, HUD_LOWEST, hud_rate
 from .installed import Status
-from .scan import FileResult, is_own_folder
+from .scan import PACKAGE_FOLDER, FileResult, is_own_folder
 from .screens import file_name, group_name, join_names, screen_label, screen_name
 from .state import Check, FileState, Severity, State
 from .status import Cause, FileStatus, Level, Reason
@@ -288,6 +288,14 @@ OPTIONAL_HEADLINE = "Merge to apply your change"
 OPTIONAL_COST = "Until you merge, the game keeps the previous look."
 OPTIONAL_PLAY = "Play without merging (change not applied)"
 TONES ={Severity.HIGH: Tone.ERROR, Severity.MEDIUM: Tone.WARNING, Severity.LOW: Tone.INFO}
+# A mod that a tool like UIXL builds at game start loads after a copy of a screen it changes (see
+# Check.loads_late): its card, when nothing else is wrong, and the sentence on the other cards (one per tool)
+LOADS_LATE_HEADLINE = "{tools}'s load order is wrong"
+LOADS_LATE = "Changes from {tool} mods won't show in the game."
+LOADS_LATE_FIX = ("In your mod manager, give {folder} Priority 0. Or, in mods.settings, set Priority=0 in the [{folder}] "
+                  "section (add it, with Enabled=1, if it's missing). Other mods should have a higher Priority number.")
+LOADS_LATE_NOTE = ("{tool}'s load order is wrong, so changes from {tool} mods won't show: give {folder} Priority 0, in "
+                   "your mod manager or mods.settings, and make sure all other mods have higher Priority numbers.")
 
 # Causes are keyed by FileState.cause, or its state (see _cause), and by a merge's FileStatus, with Cause.FIXES
 # for a copy merged without some fixes. The card names no screens: the list below it does. Those about
@@ -477,19 +485,28 @@ def _card(found, stale, busy, scan_error, merged, merge_error, progress, merges_
         return Card(Tone.INFO, headline, (), (("Merge and play", "merge_and_play") if stale else ("Merge", "merge"),
                                          ("Undo changes", "undo_changes"), *((DONT_START,) if stale else ())))
     if merged is not None:
-        return _merged(merged, stale, cant_merge)
+        card = _merged(merged, stale, cant_merge)
+        if late := _loads_late(found):
+            card = replace(card, tone=card.tone if card.tone is Tone.ERROR else Tone.WARNING,
+                           sentences=(*card.sentences, *late))
+        return card
     return _checked(found, stale, merges_now)
+
+
+def _loads_late(found: Check) -> tuple[str, ...]:
+    """The sentences for the tools' mods that load too late (see Check.loads_late), for a card about something else"""
+    return tuple(LOADS_LATE_NOTE.format(tool=built.tool.name, folder=built.mod.folder) for built in found.loads_late)
 
 
 def _play_without_merging(found: Check | None) -> str:
     """The button that plays without merging, by what that costs. Where a merge would replace Smooth UI's copy with a
     mod's, that mod's changes are missing, which can break it: the card stays as it is, but the button says so."""
-    if not (found and found.severity):
+    if not (found and found.merge_severity):
         return "Play without merging"
     hides_mod = any(file.severity is not None and found.scan.files[file.path].hides_mod for file in found.states)
     if not hides_mod and _only_optional(found):
         return OPTIONAL_PLAY
-    return PLAY_WITHOUT_MERGING[Severity.HIGH if hides_mod else found.severity]
+    return PLAY_WITHOUT_MERGING[Severity.HIGH if hides_mod else found.merge_severity]
 
 
 def _only_optional(found: Check) -> bool:
@@ -606,21 +623,28 @@ def _checked(found: Check, stale, merges_now=()):
         return _unusable(installed, stale)
 
     if found.stale:
+        severity = found.merge_severity
+        if severity is None:
+            # Only a tool's mod that loads too late: only the user can change that
+            late = found.loads_late
+            sentences = [sentence.format(tool=built.tool.name, folder=built.mod.folder)
+                         for built in late for sentence in (LOADS_LATE, LOADS_LATE_FIX)]
+            return Card(Tone.WARNING, LOADS_LATE_HEADLINE.format(tools=join_names([built.tool.name for built in late])),
+                        tuple(sentences), (PLAY_ANYWAY, DONT_START) if stale else (RESCAN,))
         files = sorted((file for file in found.states if file.severity is not None), key=lambda file: -(file.severity or 0))
         causes = [(_cause(file), _who(_changed_mod(file, found), file)) for file in files]
+        late = _loads_late(found)
         if not found.needs_build:
             # Only another mod at Priority 0 that sorts first: a merge changes nothing
             fix = "Give it a priority above 0 (in your mod manager or mods.settings), then re-scan."
-            return Card(Tone.WARNING, "Another mod loads before the merged patches", _sentences(causes, [fix]),
+            return Card(Tone.WARNING, "Another mod loads before the merged patches", _sentences(causes, [fix, *late]),
                         (PLAY_ANYWAY, DONT_START) if stale else (RESCAN,))
-        severity = found.severity
-        assert severity is not None     # stale
         buttons = ((("Merge and play", "merge_and_play"), (_play_without_merging(found), "play"), DONT_START) if stale
                    else (("Merge", "merge"), RESCAN))
         if _only_optional(found):
-            return Card(TONES[severity], OPTIONAL_HEADLINE, _sentences(causes, [OPTIONAL_COST]), buttons)
-        return Card(TONES[severity], HEADLINES[severity], _sentences(causes, [COST[severity]] if severity in COST else []),
-                    buttons)
+            return Card(TONES[severity], OPTIONAL_HEADLINE, _sentences(causes, [OPTIONAL_COST, *late]), buttons)
+        cost = [COST[severity]] if severity in COST else []
+        return Card(TONES[severity], HEADLINES[severity], _sentences(causes, [*cost, *late]), buttons)
 
     # Up to date: what the merged patches hold, and what they can't
     causes = [(_cause(file), _who(file.winner, file)) for file in found.states

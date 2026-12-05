@@ -104,8 +104,9 @@ def show_scan(game_path, mods_settings, args):
             log.info(f"{position:4}. {mod.folder} ({_entry(mod)})")
     for built in result.built_at_start:
         held = ", ".join(file_name(key) for key in sorted(built.files)) or "none of them"
+        lost = ", ".join(f"{file_name(key)} ({mod}'s)" for key, mod in built.lost.items())
         log.info(f"      {built.mod.folder} ({_entry(built.mod)}): built by {built.tool.name} at game start, ignored. "
-                 f"Holds: {held}")
+                 f"Holds: {held}" + (f". Loads too late: the game uses other copies of {lost}" if lost else ""))
 
     log.info("Screens: what the merged patches hold, and what merging would change", extra=HEADING)
     def said(state):

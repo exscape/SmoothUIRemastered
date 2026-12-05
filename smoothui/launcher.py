@@ -35,7 +35,7 @@ from .merger.game import (
     scan_options,
 )
 from .merger.gui_texts import TITLE
-from .merger.screens import by_group
+from .merger.screens import by_group, file_name
 from .merger.state import check
 from .paths import APP_DIR, DATA_DIR, FROZEN
 from .windows import (
@@ -195,6 +195,9 @@ def package_stale(game: Path, log: Log, off=None) -> bool:
 
     for label, state in by_group([state for state in found.states if state.severity is not None], said):
         log(f"  {label}: {said(state)}")
+    for built in found.loads_late:
+        lost = ", ".join(f"{file_name(key)} ({mod}'s)" for key, mod in built.lost.items())
+        log(f"{built.mod.folder}, built by {built.tool.name}, loads too late: the game uses other copies of {lost}")
     if not found.stale:
         log("Up to date")
         return False

@@ -38,6 +38,7 @@ from .package import PACKAGE_MANIFEST, NotHeldRecord, PackageManifest, record_pa
 from .scan import (
     COMPAT_PATCH,
     PACKAGE_FOLDER,
+    BuiltAtStart,
     FileResult,
     Scan,
     entry_needed,
@@ -124,14 +125,28 @@ class Check:
     @property
     def stale(self) -> bool:
         """Whether the launcher opens the merger before the game starts. The scan's problems never do by
-        themselves: a build can't fix them (the merger lists them when it opens anyway); scan.conflicts do."""
+        themselves: a build can't fix them (the merger lists them when it opens anyway); scan.conflicts do,
+        and so does a tool's mod that loads too late (see loads_late)."""
         return self.severity is not None
 
     @property
     def severity(self) -> Severity | None:
         if self.package_without_smoothui or self.scan.conflicts:
             return Severity.HIGH
+        # (A tool's changes that don't show cost as much as a mod's copy that isn't merged)
+        return max(filter(None, (self.merge_severity, Severity.MEDIUM if self.loads_late else None)), default=None)
+
+    @property
+    def merge_severity(self) -> Severity | None:
+        """What playing without building the package again costs (None: nothing)"""
         return max((state.severity for state in self.states if state.severity is not None), default=None)
+
+    @property
+    def loads_late(self) -> list[BuiltAtStart]:
+        """The mods built at game start (see scan.GameStartTool) that the game loads after another copy of a
+        file they hold, now or after a merge, so the tool's changes don't show there. Only a change to the
+        load order fixes that, never a build."""
+        return [built for built in self.scan.built_at_start if built.lost]
 
     @property
     def needs_build(self) -> list[FileState]:

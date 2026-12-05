@@ -23,6 +23,7 @@ import subprocess
 import sys
 from dataclasses import dataclass, field
 from enum import Enum
+from functools import cmp_to_key
 from pathlib import Path
 from typing import NamedTuple
 
@@ -136,6 +137,10 @@ class BuiltAtStart:
     tool: GameStartTool
     mod: Mod                    # its folder as spelled there, and its mods.settings section (enabled or not)
     files: frozenset[str]       # the files (profile keys) of those the scan looks at that it holds now
+    # Those of them whose copy the game loads from another mod, as it loads before this one, now or after a
+    # merge: {profile key: that mod's folder}. Then the tool's changes don't show there. Empty if the mod
+    # is disabled in mods.settings.
+    lost: dict[str, str] = field(default_factory=dict)
 
 
 class ScreenOff(NamedTuple):
@@ -282,7 +287,6 @@ def scan(game_path: Path, mods_settings: Path, *, groups_off=frozenset(), screen
         # The package's own problems aren't the scan's: package_state tells them, and a build replaces it
         shipped[mod] = _mod_files(mods_dir / mod.folder, mod, wanted, [] if is_package_folder(mod.folder) else problems,
                                   mods_dir_length)
-    built_at_start = _built_at_start(mods_dir, names, settings, wanted, mods_dir_length)
     group_of = {key: record.group for key, record in records.items() if record.group is not None}
     group_of |= {key: group_dirs[posixpath.dirname(key)] for mod, found in shipped.items() if not is_own_folder(mod.folder)
                  for key in found if key not in keys}
@@ -330,14 +334,16 @@ def scan(game_path: Path, mods_settings: Path, *, groups_off=frozenset(), screen
     for key in off_now:
         files[key].winner = None
     from_game = {key: merger_only[key] for key, file in files.items() if file.winner is not None and file.winner is game.get(key)}
+    built_at_start = _built_at_start(mods_dir, names, settings, wanted, mods_dir_length, files, off_copies)
     return Scan(mods_dir, installed, order, files, problems, group_of=group_of, groups_off=frozenset(groups_off),
                 screens_off=off_now, off_copies=off_copies, reviews=reviews, target_fps=target_fps, hud_fps=hud_fps,
                 optional_fixes=frozenset(optional_fixes), from_game=from_game,
                 built_at_start=built_at_start)
 
 
-def _built_at_start(mods_dir, names, settings, wanted, mods_dir_length) -> list[BuiltAtStart]:
-    """Scan.built_at_start (names: those in Mods\\; the tools report their own mods' problems).
+def _built_at_start(mods_dir, names, settings, wanted, mods_dir_length, files, off_copies) -> list[BuiltAtStart]:
+    """Scan.built_at_start (names: those in Mods\\; the tools report their own mods' problems; files and
+    off_copies: the scan's).
 
     Handles mods like UIXL that run *after* the merger, and perform a similar action: creating a new mod,
     that must have priority over all others to work."""
@@ -345,8 +351,24 @@ def _built_at_start(mods_dir, names, settings, wanted, mods_dir_length) -> list[
     for tool in GAME_START_TOOLS:
         for folder in (name for name in names if name.lower() == tool.folder.lower()):
             mod = Mod(folder, settings.get(folder.lower()))
-            found.append(BuiltAtStart(tool, mod, frozenset(_mod_files(mods_dir / folder, mod, wanted, [], mods_dir_length))))
+            held = frozenset(_mod_files(mods_dir / folder, mod, wanted, [], mods_dir_length))
+            lost = _lost(mod, held, files, off_copies) if mod.enabled else {}
+            found.append(BuiltAtStart(tool, mod, held, lost))
     return found
+
+
+def _lost(built: Mod, held, files: dict[str, FileResult], off_copies) -> dict[str, str]:
+    """BuiltAtStart.lost, for the mod built and the files it holds (held)"""
+    # The package as a build leaves it: its entry at Priority 0, holding every file with a winner, and the
+    # mods' copies it holds as they are (see builder.as_is_copies)
+    merged = Mod(PACKAGE_FOLDER, ModSettings(True, 0))
+    lost = {}
+    for key in sorted(held & files.keys()):
+        file = files[key]
+        rivals = [*file.shippers, *([merged] if file.winner or (key in off_copies and file.smoothui_first) else [])]
+        if first := next((mod for mod in sorted(rivals, key=cmp_to_key(compare)) if compare(mod, built) < 0), None):
+            lost[key] = first.folder
+    return lost
 
 
 def _past_stop(mods: list[Mod]) -> list[Problem]:
