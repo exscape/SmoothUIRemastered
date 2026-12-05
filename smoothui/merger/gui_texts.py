@@ -287,7 +287,8 @@ PLAY_WITHOUT_MERGING = {
 OPTIONAL_HEADLINE = "Merge to apply your change"
 OPTIONAL_COST = "Until you merge, the game keeps the previous look."
 OPTIONAL_PLAY = "Play without merging (change not applied)"
-TONES ={Severity.HIGH: Tone.ERROR, Severity.MEDIUM: Tone.WARNING, Severity.LOW: Tone.INFO}
+TONES = {Severity.HIGH: Tone.ERROR, Severity.MEDIUM: Tone.WARNING, Severity.LOW: Tone.INFO}
+_ALARM = (Tone.OK, Tone.INFO, Tone.WARNING, Tone.ERROR)  # a card's tones, mildest first
 # A mod that a tool like UIXL builds at game start loads after a copy of a screen it changes (see
 # Check.loads_late): its card, when nothing else is wrong, and the sentence on the other cards (one per tool)
 LOADS_LATE_HEADLINE = "{tools}'s load order is wrong"
@@ -486,11 +487,13 @@ def _card(found, stale, busy, scan_error, merged, merge_error, progress, merges_
                                          ("Undo changes", "undo_changes"), *((DONT_START,) if stale else ())))
     if merged is not None:
         card = _merged(merged, stale, cant_merge)
-        if late := _loads_late(found):
-            card = replace(card, tone=card.tone if card.tone is Tone.ERROR else Tone.WARNING,
-                           sentences=(*card.sentences, *late))
-        return card
-    return _checked(found, stale, merges_now)
+        card = replace(card, sentences=(*card.sentences, *_loads_late(found)))
+    else:
+        card = _checked(found, stale, merges_now)
+    # A card may tell a problem besides its subject (such as _loads_late's): its tone shows the worst one
+    if found.severity is not None and _ALARM.index(card.tone) < _ALARM.index(TONES[found.severity]):
+        card = replace(card, tone=TONES[found.severity])
+    return card
 
 
 def _loads_late(found: Check) -> tuple[str, ...]:
