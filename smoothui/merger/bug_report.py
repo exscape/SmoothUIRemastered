@@ -26,8 +26,10 @@ from ..manifests import load_manifest, release_manifest_paths
 from ..paths import FROZEN
 from . import tools_version
 from .game import MODS_SETTINGS_BACKUP, SETTINGS_FILE, frame_settings
+from .installed import is_smoothui_folder
 from .package import PACKAGE_MANIFEST, RECORDS
-from .scan import PACKAGE_FOLDER
+from .scan import PACKAGE_FOLDER, is_package_folder
+from .screens import file_name
 from .state import Check, State
 from .status import FileStatus
 
@@ -148,15 +150,31 @@ def _game_rates() -> str:
 
 
 def _load_order(found: Check) -> list[str]:
-    """The mods that ship Smooth UI's screens, in load order"""
+    """The mods that ship Smooth UI's screens, in load order, with those screens (but for Smooth UI's and the
+    package's, which hold them all), then the mods that tools build at game start (see scan.GameStartTool)"""
     lines = ["Mods that ship Smooth UI's screens, in load order:"]
-    shippers = {mod for file in found.scan.files.values() for mod in file.shippers}
-    for mod in (mod for mod in found.scan.order if mod in shippers):
-        settings = mod.settings
-        where = ("no mods.settings entry" if settings is None
-                 else f"Priority {settings.priority}" if settings.priority is not None else "no Priority")
-        lines.append(f"  {mod.folder} ({where})")
+    shipped = {}    # Mod: the names of its screens
+    for key, file in found.scan.files.items():
+        for mod in file.shippers:
+            shipped.setdefault(mod, []).append(file_name(key))
+    for mod in (mod for mod in found.scan.order if mod in shipped):
+        screens = "" if is_smoothui_folder(mod.folder) or is_package_folder(mod.folder) else f": {_names(shipped[mod])}"
+        lines.append(f"  {mod.folder} ({_entry(mod)}){screens}")
+    for built in found.scan.built_at_start:
+        lines.append(f"  {built.mod.folder} ({_entry(built.mod)}): built by {built.tool.name} at game start, "
+                     f"not in this order: {_names(file_name(key) for key in built.files) or 'none of them'}")
     return lines
+
+
+def _entry(mod) -> str:
+    """A mod's mods.settings entry, in short"""
+    settings = mod.settings
+    return ("no mods.settings entry" if settings is None else "disabled" if not settings.enabled
+            else f"Priority {settings.priority}" if settings.priority is not None else "no Priority")
+
+
+def _names(names) -> str:
+    return ", ".join(sorted(names))
 
 
 def short_report(game: Path | None, found: Check | None, window_lines: list[str], log_path: Path) -> str:
