@@ -23,7 +23,7 @@ from .game import FPS_RANGES, check_active_setup, load_settings, scan_options
 from .installed import is_smoothui_folder
 from .load_order import Group
 from .scan import is_package_folder
-from .screens import by_group
+from .screens import by_group, file_name
 from .state import State, check
 
 log = logging.getLogger(__name__)
@@ -102,6 +102,10 @@ def show_scan(game_path, mods_settings, args):
     for position, mod in enumerate(result.order, 1):
         if mod in relevant or is_smoothui_folder(mod.folder):
             log.info(f"{position:4}. {mod.folder} ({_entry(mod)})")
+    for built in result.built_at_start:
+        held = ", ".join(file_name(key) for key in sorted(built.files)) or "none of them"
+        log.info(f"      {built.mod.folder} ({_entry(built.mod)}): built by {built.tool.name} at game start, ignored. "
+                 f"Holds: {held}")
 
     log.info("Screens: what the merged patches hold, and what merging would change", extra=HEADING)
     def said(state):

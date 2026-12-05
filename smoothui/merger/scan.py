@@ -5,7 +5,8 @@ mod changes the file; a file a mod adds to a group's folder is the group's too (
 only mods use (game copy "unused") are left out where no mod has them. At a frame rate other than the
 installed build's (see Scan.target_fps), every file but those is built like the merger-only ones: Smooth UI's
 own copies are for its own rate. So is a file whose game copy isn't the one the installed build was made from
-(a game update since its release).
+(a game update since its release). A mod another tool builds at game start isn't a source, nor in the load
+order (see GameStartTool).
 
 Read-only, and reads only bundles' tables of contents (except to compare two copies of a file within one
 mod). It must work through MO2's virtual file system, where exists() and is_dir() often say no for files
@@ -54,6 +55,24 @@ COMPAT_PATCH = re.compile(r"mod000_SmoothUI(Remastered)?_.+_Compat", re.IGNORECA
 MAX_PATH_LENGTH = 259
 # The game's mod.io mods: <%PUBLIC%>\mod.io\8254\mods\ (8254 is the game's id on mod.io)
 MODIO_MODS = Path("mod.io", "8254", "mods")
+
+@dataclass(frozen=True, slots=True)
+class GameStartTool:
+    """A tool that builds a mod at each game start, after the launcher ran, from the copies the game would load
+    without that mod (the package's, where it holds them). For example: UIXL.
+    So the mod must load before the package, and it is never a source: its copies are made from ours, and hold
+    the tool's changes."""
+    name: str                       # for messages
+    folder: str                     # its mod's folder in Mods\ (matched in any case)
+    scratch: tuple[str, ...] = ()   # the other folders in Mods\ it uses while it writes the mod: ignored too
+
+
+GAME_START_TOOLS = (
+    # UIXL, a script extender plugin: the screens its mods hook. It writes the mod in a .tmp folder, and
+    # keeps the last one in a .old folder while it swaps them.
+    GameStartTool("UIXL", "mod00000_UIXL", ("mod00000_UIXL.tmp", "mod00000_UIXL.old")),
+)
+
 
 class ProblemKind(Enum):
     MOD_ISSUE = "mod issue"             # a mod that can't be used, and is left out (the message says why: its
@@ -111,6 +130,14 @@ class FileResult:
         return self.smoothui_first and self.loaded is not None and is_smoothui_folder(self.loaded.folder)
 
 
+@dataclass(frozen=True, slots=True)
+class BuiltAtStart:
+    """The mod of a GameStartTool (like UIXL), found in Mods\\: not in the load order the scan works with"""
+    tool: GameStartTool
+    mod: Mod                    # its folder as spelled there, and its mods.settings section (enabled or not)
+    files: frozenset[str]       # the files (profile keys) of those the scan looks at that it holds now
+
+
 class ScreenOff(NamedTuple):
     """The user's choice not to merge a mod's copy of a screen (see game.Settings.screens_off), and what it
     was made with, to tell when merging it may work now (see state.changed_since_off; None if not known). Or
@@ -160,6 +187,8 @@ class Scan:
     optional_fixes: frozenset[str] = frozenset()
     # The files whose winner is the game's own copy, and why
     from_game: dict[str, FromGame] = field(default_factory=dict)
+    # The mods of GAME_START_TOOLS in Mods\ (empty if the installed Smooth UI can't be used)
+    built_at_start: list[BuiltAtStart] = field(default_factory=list)
 
     def fps_of(self, key: str) -> int:
         """The frame rate to patch a file (profile key) for (of a scan that found a usable Smooth UI)"""
@@ -215,7 +244,9 @@ def scan(game_path: Path, mods_settings: Path, *, groups_off=frozenset(), screen
     manifest}) replace the release manifests the merger has, for tests. Fails (SmoothUIError) only if
     mods.settings can't be read; a mod that can't be read is a problem, and is left out."""
     mods_dir = _mods_dir(game_path)
-    folders = _list_names(mods_dir) if mods_dir else []
+    names = _list_names(mods_dir) if mods_dir else []
+    ignored = {name.lower() for tool in GAME_START_TOOLS for name in (tool.folder, *tool.scratch)}
+    folders = [name for name in names if name.lower() not in ignored]
     settings = read_mods_settings(mods_settings)
     if (ours := settings.get(PACKAGE_FOLDER.lower())) and ours.past_stop:
         del settings[PACKAGE_FOLDER.lower()]    # game 5.02 doesn't read it, until a build moves it
@@ -251,6 +282,7 @@ def scan(game_path: Path, mods_settings: Path, *, groups_off=frozenset(), screen
         # The package's own problems aren't the scan's: package_state tells them, and a build replaces it
         shipped[mod] = _mod_files(mods_dir / mod.folder, mod, wanted, [] if is_package_folder(mod.folder) else problems,
                                   mods_dir_length)
+    built_at_start = _built_at_start(mods_dir, names, settings, wanted, mods_dir_length)
     group_of = {key: record.group for key, record in records.items() if record.group is not None}
     group_of |= {key: group_dirs[posixpath.dirname(key)] for mod, found in shipped.items() if not is_own_folder(mod.folder)
                  for key in found if key not in keys}
@@ -300,7 +332,21 @@ def scan(game_path: Path, mods_settings: Path, *, groups_off=frozenset(), screen
     from_game = {key: merger_only[key] for key, file in files.items() if file.winner is not None and file.winner is game.get(key)}
     return Scan(mods_dir, installed, order, files, problems, group_of=group_of, groups_off=frozenset(groups_off),
                 screens_off=off_now, off_copies=off_copies, reviews=reviews, target_fps=target_fps, hud_fps=hud_fps,
-                optional_fixes=frozenset(optional_fixes), from_game=from_game)
+                optional_fixes=frozenset(optional_fixes), from_game=from_game,
+                built_at_start=built_at_start)
+
+
+def _built_at_start(mods_dir, names, settings, wanted, mods_dir_length) -> list[BuiltAtStart]:
+    """Scan.built_at_start (names: those in Mods\\; the tools report their own mods' problems).
+
+    Handles mods like UIXL that run *after* the merger, and perform a similar action: creating a new mod,
+    that must have priority over all others to work."""
+    found = []
+    for tool in GAME_START_TOOLS:
+        for folder in (name for name in names if name.lower() == tool.folder.lower()):
+            mod = Mod(folder, settings.get(folder.lower()))
+            found.append(BuiltAtStart(tool, mod, frozenset(_mod_files(mods_dir / folder, mod, wanted, [], mods_dir_length))))
+    return found
 
 
 def _past_stop(mods: list[Mod]) -> list[Problem]:
